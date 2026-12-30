@@ -16,6 +16,6 @@ dependencies:
 direct_dependencies:
 - chmorgan/esp-libhelix-mp3
 - idf
-manifest_hash: 4e7eb20043066a097115f8cd8c20362b2ced6d5b63a6bf99a09b6c50912eaa00
+manifest_hash: b3b2a37b4a6ac5ba5f2faac722e61765ea0a441add3519611e1c7d8dd3bbb2ab
 target: esp32
 version: 3.0.0

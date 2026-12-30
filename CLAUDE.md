@@ -21,7 +21,7 @@ Tests (there is no lint setup; `sdkconfig.ci.test` only overrides the peer name 
 
 ```
 tests/run.sh                     # on the PC: C modules (gcc, ASan) and the web page (Chrome, fake board)
-tests/run.sh icy                 # only one: mdns, icy, mp3 or page
+tests/run.sh icy                 # only one: mdns, icy, mp3, stations or page
 tests/board.py /dev/ttyUSB0      # with the board and the speaker on; restarts the board
 tests/check_private.py           # before every commit: no Wi-Fi or speaker data in what is staged
 ```
@@ -39,13 +39,13 @@ The connection to the speaker (`components/bt_speaker`) is only covered by `boar
 
 ## Architecture
 
-**Parts**: `components/bt_speaker` is everything about Bluetooth, and knows nothing about the rest of the project: no `CONFIG_EXAMPLE_*`, no Wi-Fi, no texts for the user. It is meant to be reused, so keep it that way. Its only public header is `bt_speaker.h`: the application gives it the speaker and a function that supplies PCM, and gets events. Inside, `connection.c` has the state machine, `codec.c` the SBC configuration, and `volume.c` AVRCP. `main.c` only puts the parts together, and `speaker_events.c` has the text (Portuguese) of each event.
+**Parts**: `components/bt_speaker` is everything about Bluetooth, and knows nothing about the rest of the project: no `CONFIG_EXAMPLE_*`, no Wi-Fi, no texts for the user. It is meant to be reused, so keep it that way. Its only public header is `bt_speaker.h`: the application gives it the speaker and a function that supplies PCM, and gets events. Inside, `connection.c` has the state machine, `codec.c` the SBC configuration, and `volume.c` AVRCP. `components/audio_stream` is the path of the audio, `radio.c` receives the station, and `main.c` only puts the parts together; `speaker_events.c` has the text (Portuguese) of each event.
 
 **Task dispatch (`bt_app_core.c`)**: A2DP and AVRCP callbacks do not do the work themselves. They call `bt_app_work_dispatch()`, which copies the params to the heap and queues them (10 entries) for `BtAppTask`, which runs the handler and frees the copy. The copy is shallow: event params containing pointers need a `p_copy_cback`, with a matching `p_free_cback`.
 
 The exceptions are:
 - `bt_app_gap_cb` (discovery, pairing) runs directly in the Bluetooth stack's callback context and also writes `s_a2d_state`, so that state is modified from two tasks.
-- `bt_app_a2d_data_cb` is called by the stack to fetch PCM and must not block. It calls `read_pcm` of the configuration: `audio_source_read()` or, without Wi-Fi configured, `test_tone_read()` (441 Hz). The format is 16-bit, 44.1 kHz, stereo, matching the preferred codec configuration.
+- `bt_app_a2d_data_cb` is called by the stack to fetch PCM and must not block. It calls `read_pcm` of the configuration: `audio_stream_read()` or, without Wi-Fi configured, `test_tone_read()` (441 Hz). The format is 16-bit, 44.1 kHz, stereo, matching the preferred codec configuration.
 
 **State machine (`connection.c`)**: `bt_app_av_sm_hdlr` dispatches on `s_a2d_state` and receives both A2DP events and `BT_APP_HEART_BEAT_EVT`, posted by a 1 s timer. `s_wait` counts the heartbeats left until the next action in the current state:
 
@@ -60,11 +60,15 @@ The task watchdog restarts the board after 30 s, not the default 5: four clients
 
 A new A2DP event must be handled in every state handler where it can arrive, otherwise it is logged as "unhandled event".
 
-**Audio source**: `audio_source.h` is the interface between `main.c` and `source_radio.c`. The network task is the only writer of a stream buffer and `audio_source_read()`, called from the BTC task, the only reader. RAM is the limiting resource on this board (no PSRAM). Wi-Fi sustains only ~41 kB/s while Bluetooth is streaming. Opening the serial port resets the board. A former mode that played the PC audio over TCP is in the git history, up to commit 3c0264f.
+**Audio path (`components/audio_stream`)**: also reusable and independent of the rest. `radio_task` is the only writer of its stream buffer and `audio_stream_read()`, called from the BTC task, the only reader, which is why only the reader may empty it (`audio_stream_flush()` just asks for it). MP3 is buffered compressed and decoded (Helix, managed component) in the BTC task, whose default 3 KB stack leaves about 2 KB unused. RAM is the limiting resource on this board (no PSRAM). Wi-Fi sustains only ~41 kB/s while Bluetooth is streaming. Opening the serial port resets the board. A former mode that played the PC audio over TCP is in the git history, up to commit 3c0264f.
 
-**Web radio (`source_radio.c`, `mp3_stream.c`)**: MP3 is buffered compressed and decoded (Helix, managed component) in the BTC task, whose default 3 KB stack leaves about 2 KB unused. `icy.c` removes the song titles (ICY metadata) from the stream before it is buffered; the text is UTF-8 or Latin-1 depending on the station. It and `mp3_stream.c` have no ESP-IDF dependency and are tested on the PC, the latter with a portable replacement for Helix's `assembly.h`. Stations are numbered as: those of `stations.h`, up to 10 favorites, and one custom station chosen by address (`radio_play_url()`, saved in NVS; `CONFIG_EXAMPLE_RADIO_URL` is its initial value). Favorites are read from NVS on demand, not cached, to save RAM. Adding or removing one renumbers the stations without interrupting the music, so `radio_task` looks up `s_station` again on every connection, and the page sends `radio_list_version()` with each edit. The button timer and the web server only change `s_station` and then `s_change`; `radio_task` reconnects, and the reader empties the buffer (`s_flush`), because only it may read. Only plain HTTP, MP3 at 44.1 kHz; HTTPS is disabled in `sdkconfig.defaults` for lack of memory. Anything else sets `radio_error()`, whose text (Portuguese) is shown on the page.
+**Mute (`audio_stream.c`)**: only zeroes the PCM; the station goes on. It survives a restart in RTC memory, because `main.c` restarts the board by itself when Bluetooth is stuck. There is no pause because the buffer holds only ~1 s of music, and a sleep timer was tried and dropped at the user's request.
 
-**Mute (`source_radio.c`)**: only zeroes the PCM; the station goes on. It survives a restart in RTC memory, because `main.c` restarts the board by itself when Bluetooth is stuck. There is no pause because the buffer holds only ~1 s of music, and a sleep timer was tried and dropped at the user's request.
+**Stations (`station_list.c`)**: the list, the favorites and which station is chosen, in NVS; it knows nothing about playing. Numbered as: those of `stations.h`, up to 10 favorites, and one custom station chosen by address (`CONFIG_EXAMPLE_RADIO_URL` is its initial value). Favorites are read from NVS on demand, not cached, to save RAM. Adding or removing one renumbers the stations without interrupting the music, so `radio.c` looks up the chosen one again on every connection, and the page sends `station_list_version()` with each edit.
+
+**Web radio (`radio.c`)**: connects to the chosen station. The button and the web page call `radio_select()`, `radio_next()` or `radio_play_url()`, never `station_list_select*()` directly, because those also clear the error and the mute; `radio_task` notices the new `station_list_choice()` and reconnects. `icy.c` removes the song titles (ICY metadata) from the stream before it is buffered; the text is UTF-8 or Latin-1 depending on the station. Only plain HTTP, MP3 at 44.1 kHz; HTTPS is disabled in `sdkconfig.defaults` for lack of memory. Anything else sets `radio_error()`, whose text (Portuguese) is shown on the page. The radio does not know the button nor the page: `main.c` starts them.
+
+`icy.c`, `mp3_stream.c` and `station_list.c` are tested on the PC: the first has no ESP-IDF dependency, the second uses a portable replacement for Helix's `assembly.h`, and the third the fake NVS of `tests/host/fake`.
 
 **Web page (`web.c`, `index.html`, `radio.h`)**: port 80. The page is embedded in the firmware and polls `/status` every 3 s. Station search runs in the browser, which queries the Radio Browser catalog directly; the board only gets `POST /play` (address and name, one per line). The time of the song is estimated in the page too: `elapsed` in `/status` (-1 if the song had started before the station was opened), the SomaFM song list for the start, and the iTunes search for the length, accepted only if artist and title match. Omit `countrycode` to search all countries: an empty value matches only stations without a country. The POST routes require the `X-Radio` header, which stops other sites from controlling the board. It is embedded compressed (gzip, see `main/CMakeLists.txt`).
 

@@ -7,9 +7,11 @@
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "audio_stream.h"
 #include "bt_events.h"
 #include "bt_speaker.h"
 #include "radio.h"
+#include "station_list.h"
 #include "web.h"
 
 #define TAG               "WEB"
@@ -45,16 +47,16 @@ static bool from_our_page(httpd_req_t *req)
 /* elapsed is the time of the song in seconds, or -1 if unknown; volume is 0 to 100, or -1 if unknown; builtin and favorites are the number of stations of each kind; list changes when the numbering does */
 static esp_err_t send_status(httpd_req_t *req)
 {
-    char name[RADIO_NAME_BYTES];
+    char name[STATION_NAME_BYTES];
     char title[RADIO_TITLE_BYTES];
-    char json[RADIO_NAME_BYTES + RADIO_TITLE_BYTES + 285];
+    char json[STATION_NAME_BYTES + RADIO_TITLE_BYTES + 285];
     wait_for_memory();
-    int station = radio_station();
+    int station = station_list_current();
 
-    radio_station_name(station, name);
+    station_list_name(station, name);
     int elapsed = radio_title(title);
     snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"muted\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"title\":\"%s\",\"elapsed\":%d,\"error\":\"%s\"}",
-             station, radio_state(), radio_muted(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), bt_speaker_volume(), name, title, elapsed, radio_error());
+             station, radio_state(), audio_stream_muted(), station_list_version(), station_list_builtin_count(), station_list_favorite_count(), bt_speaker_volume(), name, title, elapsed, radio_error());
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
@@ -62,9 +64,9 @@ static esp_err_t send_status(httpd_req_t *req)
 
 static esp_err_t get_url(httpd_req_t *req)
 {
-    char url[RADIO_URL_BYTES];
+    char url[STATION_URL_BYTES];
 
-    radio_url(url);
+    station_list_current_url(url);
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, url);
@@ -75,9 +77,9 @@ static esp_err_t get_stations(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    for (int i = 0; i < radio_station_count(); i++) {
-        char name[RADIO_NAME_BYTES];
-        radio_station_name(i, name);
+    for (int i = 0; i < station_list_count(); i++) {
+        char name[STATION_NAME_BYTES];
+        station_list_name(i, name);
         if (httpd_resp_sendstr_chunk(req, name) != ESP_OK ||
                 httpd_resp_sendstr_chunk(req, "\n") != ESP_OK) {
             return ESP_FAIL;
@@ -116,7 +118,7 @@ static esp_err_t post_mute(httpd_req_t *req)
     long on;
 
     if (from_our_page(req) && query_number(req, "on", &on) && (on == 0 || on == 1)) {
-        radio_mute(on);
+        audio_stream_mute(on);
         return send_status(req);
     }
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on must be 0 or 1");
@@ -127,13 +129,13 @@ static esp_err_t post_volume(httpd_req_t *req)
     long percent;
 
     if (from_our_page(req) && query_number(req, "percent", &percent) && bt_speaker_set_volume(percent)) {
-        radio_mute(false);
+        audio_stream_mute(false);
         return httpd_resp_send(req, NULL, 0);
     }
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid volume or no speaker");
 }
 
-/* user_ctx is radio_favorite_add or radio_favorite_remove */
+/* user_ctx is station_list_favorite_add or station_list_favorite_remove */
 static esp_err_t post_favorite(httpd_req_t *req)
 {
     bool (*action)(int, uint32_t) = req->user_ctx;
@@ -142,7 +144,7 @@ static esp_err_t post_favorite(httpd_req_t *req)
 
     if (from_our_page(req) && query_number(req, "station", &station) && query_number(req, "list", &list) &&
             action(station, list)) {
-        ESP_LOGI(TAG, "favorites: %d, stack left %u", radio_favorite_count(), (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        ESP_LOGI(TAG, "favorites: %d, stack left %u", station_list_favorite_count(), (unsigned)uxTaskGetStackHighWaterMark(NULL));
         return send_status(req);
     }
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "list full or changed");
@@ -151,7 +153,7 @@ static esp_err_t post_favorite(httpd_req_t *req)
 /* the body has two lines: address and name */
 static esp_err_t post_play(httpd_req_t *req)
 {
-    char body[RADIO_URL_BYTES + RADIO_NAME_BYTES];
+    char body[STATION_URL_BYTES + STATION_NAME_BYTES];
     size_t got = 0;
 
     if (from_our_page(req) && req->content_len < sizeof(body)) {
@@ -200,8 +202,8 @@ void web_start(void)
         {.uri = "/mute",     .method = HTTP_POST, .handler = post_mute},
         {.uri = "/volume",   .method = HTTP_POST, .handler = post_volume},
         {.uri = "/play",     .method = HTTP_POST, .handler = post_play},
-        {.uri = "/favorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = radio_favorite_add},
-        {.uri = "/unfavorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = radio_favorite_remove},
+        {.uri = "/favorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = station_list_favorite_add},
+        {.uri = "/unfavorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = station_list_favorite_remove},
     };
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     httpd_handle_t server;

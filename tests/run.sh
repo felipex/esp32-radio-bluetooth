@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests that need no board. Usage: tests/run.sh [mdns|icy|mp3|page]...
+# Tests that need no board. Usage: tests/run.sh [mdns|icy|mp3|stations|page]...
 cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d) || exit 1
 trap 'rm -rf "$out"' EXIT
@@ -16,13 +16,16 @@ run() {
         # the warnings of the decoder are not ours to fix
         gcc -g -O1 -w -fsanitize=address -include tests/host/helix_pc.h -I$helix/pub -I$helix/real -r -nostdlib \
             $helix/*.c $helix/real/*.c -o "$out/helix.o" &&
-            $cc -I$helix/pub tests/host/test_mp3.c main/mp3_stream.c "$out/helix.o" -o "$out/mp3" && "$out/mp3" ;;
+            $cc -I$helix/pub -Icomponents/audio_stream tests/host/test_mp3.c components/audio_stream/mp3_stream.c "$out/helix.o" -o "$out/mp3" && "$out/mp3" ;;
+    stations)
+        $cc -Wno-format-truncation -fsanitize=undefined -Itests/host/fake '-DCONFIG_EXAMPLE_RADIO_URL=""' tests/host/test_stations.c \
+            -o "$out/stations" && "$out/stations" ;;
     page) python3 tests/page.py ;;
     *) echo "unknown test"; return 1 ;;
     esac
 }
 
-for t in ${*:-mdns icy mp3 page}; do
+for t in ${*:-mdns icy mp3 stations page}; do
     if run "$t"; then echo "ok      $t"; else echo "FAILED  $t"; failed=1; fi
 done
 exit $failed

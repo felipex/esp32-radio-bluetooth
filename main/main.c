@@ -1,15 +1,18 @@
-/* Puts the parts together: the audio of audio_source.h goes to the speaker of bt_speaker.h. */
+/* Puts the parts together: the radio fills audio_stream.h, and the speaker of bt_speaker.h empties it. */
 #include <stdbool.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "nvs_flash.h"
-#include "audio_source.h"
+#include "audio_stream.h"
 #include "bt_events.h"
 #include "bt_speaker.h"
+#include "button.h"
+#include "radio.h"
 #include "speaker_events.h"
 #include "test_tone.h"
+#include "web.h"
 #include "wifi.h"
 
 #define TAG               "MAIN"
@@ -56,7 +59,7 @@ void app_main(void)
 #if CONFIG_EXAMPLE_SSP_ENABLED
         .ssp = true,
 #endif
-        .read_pcm = wifi ? audio_source_read : test_tone_read,
+        .read_pcm = wifi ? audio_stream_read : test_tone_read,
         .on_event = on_speaker_event,
     };
 
@@ -69,7 +72,11 @@ void app_main(void)
     }
     if (wifi) {
         wifi_start();
-        audio_source_start();
+        /* the board has no use for the button or the page without the radio */
+        if (radio_start()) {
+            button_start(CONFIG_EXAMPLE_RADIO_BUTTON_GPIO, radio_next);
+            web_start();
+        }
     } else {
         ESP_LOGW(TAG, "Wi-Fi not configured, playing the test tone");
         test_tone_init();
