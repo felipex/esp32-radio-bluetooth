@@ -18,6 +18,7 @@ h1{margin:.2rem 0 0;font-size:1.75rem;line-height:1.15;text-wrap:balance}
 #volume[hidden]{display:none}
 #volume output{min-width:3.2rem;text-align:right;font-variant-numeric:tabular-nums}
 #volume input{flex:1;min-height:3rem;padding:0;border:0;accent-color:var(--on)}
+#title{margin:.35rem 0 0;overflow-wrap:anywhere}
 form{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
 input,select{min-height:3rem;padding:0 .75rem;border:1px solid var(--dim);border-radius:4px;background:none;color:inherit;font:inherit}
 option{color:#23201b;background:#fff}
@@ -40,7 +41,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 </head>
 <body>
 <main>
-<header aria-live="polite"><p id="state">Carregando…</p><h1 id="name"></h1></header>
+<header aria-live="polite"><p id="state">Carregando…</p><h1 id="name"></h1><p id="title"></p></header>
 <label id="volume" hidden>Volume <input id="level" type="range" min="0" max="100"><output id="percent"></output></label>
 <h2>Minhas rádios</h2>
 <ul id="list"></ul>
@@ -76,6 +77,8 @@ function item(title,detail,onclick){
 function show(s){
   $('state').textContent=s.error?s.error:STATES[s.state]
   $('name').textContent=split(s.name)[0]
+  /* some stations send only their own name */
+  $('title').textContent=s.title&&s.title!==split(s.name)[0]?s.title:''
   if('volume' in s)showVolume(s.volume)
   document.querySelectorAll('#list [data-n]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===s.station))
 }

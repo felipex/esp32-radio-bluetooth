@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/stream_buffer.h"
@@ -22,6 +23,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "audio_source.h"
+#include "icy.h"
 #include "mp3_stream.h"
 #include "nvs.h"
 #include "radio.h"
@@ -57,6 +59,10 @@ typedef struct {
 static SemaphoreHandle_t s_lock;
 static volatile uint32_t s_favorites;       /* bit mask of the slots in use */
 static volatile uint32_t s_list_version;
+static char s_title[RADIO_TITLE_BYTES];     /* also protected by s_lock */
+
+static icy_t s_icy;                         /* used only by radio_task */
+static uint32_t s_metaint;
 static custom_station_t s_custom;           /* chosen by address; none if the url is empty */
 static const char *volatile s_error = "";
 static const char NO_ANSWER[] = "A rádio não respondeu";
@@ -252,6 +258,23 @@ radio_state_t radio_state(void)
         return RADIO_PLAYING;
     }
     return s_error[0] != '\0' ? RADIO_FAILED : RADIO_CONNECTING;
+}
+
+void radio_title(char title[RADIO_TITLE_BYTES])
+{
+    title[0] = '\0';
+    if (radio_state() == RADIO_PLAYING) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        strlcpy(title, s_title, RADIO_TITLE_BYTES);
+        xSemaphoreGive(s_lock);
+    }
+}
+
+static void set_title(const char *title)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    strlcpy(s_title, title, sizeof(s_title));
+    xSemaphoreGive(s_lock);
 }
 
 const char *radio_error(void)
@@ -493,6 +516,12 @@ static void receive(esp_http_client_handle_t http, uint32_t change)
             return;
         }
         received += n;
+        bool new_title;
+        n = icy_filter(&s_icy, s_rx, n, &new_title);
+        if (new_title) {
+            ESP_LOGI(TAG, "title: %s", s_icy.title);
+            set_title(s_icy.title);
+        }
         while (xStreamBufferSpacesAvailable(s_buffer) < n) {
             if (!player_active() || s_change != change || unsupported(opened)) {
                 break;
@@ -520,10 +549,19 @@ static bool is_redirect(int status)
     return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 }
 
+static esp_err_t http_event(esp_http_client_event_t *event)
+{
+    if (event->event_id == HTTP_EVENT_ON_HEADER && event->header_key != NULL && strcasecmp(event->header_key, "icy-metaint") == 0) {
+        s_metaint = strtoul(event->header_value, NULL, 10);
+    }
+    return ESP_OK;
+}
+
 /* send the request, following redirects; returns the final status, or -1 if there was no answer */
 static int open_stream(esp_http_client_handle_t http)
 {
     for (int i = 0; i <= MAX_REDIRECTS; i++) {
+        s_metaint = 0;
         esp_err_t err = esp_http_client_open(http, 0);
         if (err != ESP_OK) {
             ESP_LOGW(TAG, "cannot connect: %s", esp_err_to_name(err));
@@ -558,6 +596,7 @@ static void play_station(uint32_t change)
         .timeout_ms = 5000,
         .buffer_size = 1024,
         .user_agent = "esp32-radio",
+        .event_handler = http_event,
     };
     esp_http_client_handle_t http = esp_http_client_init(&cfg);
     if (http == NULL) {
@@ -566,11 +605,14 @@ static void play_station(uint32_t change)
         return;
     }
     ESP_LOGI(TAG, "opening %s", url);
+    set_title("");
+    esp_http_client_set_header(http, "Icy-MetaData", "1");    /* ask for the song titles */
     int status = open_stream(http);
     if (s_change != change) {
         /* the user has already chosen another one: this result no longer matters */
     } else if (status == 200) {
         ESP_LOGI(TAG, "receiving");
+        icy_init(&s_icy, s_metaint);
         s_unsupported = 0;
         s_decoded = false;
         s_open_change = change;

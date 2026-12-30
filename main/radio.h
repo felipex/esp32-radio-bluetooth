@@ -6,6 +6,7 @@
 
 #define RADIO_URL_BYTES     (256)
 #define RADIO_NAME_BYTES    (128)
+#define RADIO_TITLE_BYTES   (160)
 #define RADIO_MAX_FAVORITES (10)
 
 typedef enum {
@@ -27,6 +28,9 @@ uint32_t radio_list_version(void);
 void radio_station_name(int station, char name[RADIO_NAME_BYTES]);
 int radio_station(void);
 radio_state_t radio_state(void);
+
+/* the song, as sent by the station; empty if it is unknown. Safe to put in JSON. */
+void radio_title(char title[RADIO_TITLE_BYTES]);
 
 /* why the current station does not play, for the user; empty if there is no error */
 const char *radio_error(void);

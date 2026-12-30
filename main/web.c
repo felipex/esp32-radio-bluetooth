@@ -30,12 +30,14 @@ static bool from_our_page(httpd_req_t *req)
 static esp_err_t send_status(httpd_req_t *req)
 {
     char name[RADIO_NAME_BYTES];
-    char json[RADIO_NAME_BYTES + 240];
+    char title[RADIO_TITLE_BYTES];
+    char json[RADIO_NAME_BYTES + RADIO_TITLE_BYTES + 250];
     int station = radio_station();
 
     radio_station_name(station, name);
-    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"error\":\"%s\"}",
-             station, radio_state(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), speaker_volume(), name, radio_error());
+    radio_title(title);
+    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"title\":\"%s\",\"error\":\"%s\"}",
+             station, radio_state(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), speaker_volume(), name, title, radio_error());
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);

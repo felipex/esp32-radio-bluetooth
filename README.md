@@ -44,6 +44,8 @@ A música começa sozinha alguns segundos depois que a caixa conecta. Há duas f
 
 A placa volta na última rádio que tocou.
 
+A página mostra o **nome da música**, nas rádios que o enviam (a maioria).
+
 A página também ajusta o **volume da caixa** e acompanha os botões dela. O controle só aparece com a caixa conectada, e se ela aceitar esse comando.
 
 ### Buscar outras rádios
