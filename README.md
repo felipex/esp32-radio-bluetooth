@@ -10,7 +10,7 @@ Baseado no exemplo `a2dp_source` da Espressif.
 
 ## O que é preciso
 
-- Placa com o **ESP32 original** (WROOM-32, WROVER, PICO-D4), com 2 MB de flash ou mais. ESP32-S2, S3, C3, C6 e H2 não servem, porque não têm Bluetooth Clássico.
+- Placa com o **ESP32 original** (WROOM-32, WROVER, PICO-D4), com 4 MB de flash ou mais. ESP32-S2, S3, C3, C6 e H2 não servem, porque não têm Bluetooth Clássico.
 - Rede Wi-Fi de **2,4 GHz**, com o PC na mesma rede.
 - ESP-IDF 6.1.
 - PC com Linux, Python 3 e `parec` (PulseAudio, ou PipeWire com compatibilidade PulseAudio).
