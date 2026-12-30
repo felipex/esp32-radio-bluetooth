@@ -65,6 +65,7 @@ A cada 10 s, o monitor serial mostra o estado: `underruns` são os cortes, e `sk
 |---|---|
 | Log com `error: 0x4` ao conectar | a caixa não respondeu: ligue-a em modo de pareamento e desconecte-a do celular e do PC |
 | `skipped ...` com a música tocando, ou `underruns` subindo | Wi-Fi lento ou com interferência: aproxime a placa do roteador e da caixa |
+| A caixa se desconecta ou para de tocar | espere uns 30 s: a placa reconecta sozinha. Se não voltar, abra `http://IP_DA_PLACA/log` antes de reiniciar qualquer coisa: ele mostra os últimos eventos e o motivo da queda |
 | A página não abre | o celular está em outra rede, ou o IP da placa mudou: veja `ready, address ...` no monitor |
 
 ## Limitações

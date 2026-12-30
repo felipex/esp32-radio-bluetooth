@@ -23,7 +23,7 @@ There are no automated tests or lint setup. `sdkconfig.ci.test` only overrides t
 
 - `sdkconfig.defaults` only seeds a new `sdkconfig`; editing it does not change an existing one. Persistent settings should go in both.
 - `CONFIG_EXAMPLE_PEER_DEVICE_NAME` (default `ESP_SPEAKER`) must match the sink's advertised name exactly.
-- `CONFIG_EXAMPLE_PEER_DEVICE_ADDR`, when set, skips discovery: the app starts in UNCONNECTED and the first heartbeat connects to that MAC. The name is then unused.
+- `CONFIG_EXAMPLE_PEER_DEVICE_ADDR`, when set, skips discovery: the app starts in UNCONNECTED and connects to that MAC about 1 s later. The name is then unused.
 - `CMakeLists.txt` sets `MINIMAL_BUILD`, so a newly used ESP-IDF component must be added to `PRIV_REQUIRES` in `main/CMakeLists.txt`.
 
 - `CONFIG_EXAMPLE_WIFI_SSID` empty means no Wi-Fi: the app plays the test tone. The Wi-Fi password lives only in `sdkconfig` as plain text; do not copy it to `sdkconfig.defaults` or print it.
@@ -36,11 +36,13 @@ The exceptions are:
 - `bt_app_gap_cb` (discovery, pairing) runs directly in the Bluetooth stack's callback context and also writes `s_a2d_state`, so that state is modified from two tasks.
 - `bt_app_a2d_data_cb` is called by the stack to fetch PCM and must not block. It currently generates a 441 Hz test tone (16-bit, 44.1 kHz, stereo, matching the preferred codec configuration); this is where a real audio source plugs in.
 
-**State machine (`main.c`)**: `bt_app_av_sm_hdlr` dispatches on `s_a2d_state` and receives both A2DP events and `BT_APP_HEART_BEAT_EVT`, posted by a 10 s timer. The heartbeat drives progress; stack events alone do not:
+**State machine (`main.c`)**: `bt_app_av_sm_hdlr` dispatches on `s_a2d_state` and receives both A2DP events and `BT_APP_HEART_BEAT_EVT`, posted by a 1 s timer. `s_wait` counts the heartbeats left until the next action in the current state:
 
 - DISCOVERING → DISCOVERED → CONNECTING happens in the GAP callback. A device is accepted only if its Class of Device has the Rendering bit **and** its EIR name matches. Discovery restarts until one is found.
-- CONNECTING falls back to UNCONNECTED after 2 heartbeats; UNCONNECTED reconnects to the saved address on the next heartbeat, without rediscovering.
-- CONNECTED has a sub-state, `s_media_state` (IDLE → STARTING → STARTED), handled in `bt_app_av_media_proc`. Streaming is continuous; if the sink suspends it, the next heartbeat restarts it. The upstream demo cycle (suspend, disconnect and reconnect after ~100 s) was removed.
+- UNCONNECTED calls the saved address, without rediscovering; CONNECTING returns to it on failure or after 20 s. In both, the board is **connectable** and the speaker may start the connection. the speaker used in the tests does so when it loses the link, and does not answer calls meanwhile: refusing it (upstream behaviour) made reconnection take 30-80 s instead of 5-10 s. Only the chosen speaker is accepted (`is_peer()`), and pairing requests from others are refused.
+- CONNECTED has a sub-state, `s_media_state` (IDLE → STARTING → STARTED), handled in `bt_app_av_media_proc`. Streaming is continuous; if the sink suspends it, does not confirm the start, or audio stops being requested, it is started again (`media_failed()`), and after 4 failures in a row the connection is made again. The upstream demo cycle (suspend, disconnect and reconnect after ~100 s) was removed.
+
+`bt_events.c` keeps the latest connection events in RAM, with the disconnection reason, and `GET /log` shows them without the serial port. They are lost on a restart.
 
 A new A2DP event must be handled in every state handler where it can arrive, otherwise it is logged as "unhandled event".
 

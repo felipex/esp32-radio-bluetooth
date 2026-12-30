@@ -4,6 +4,7 @@
 #include <string.h>
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "bt_events.h"
 #include "radio.h"
 #include "web.h"
 
@@ -121,12 +122,27 @@ static esp_err_t post_play(httpd_req_t *req)
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid address or name");
 }
 
+static esp_err_t get_log(httpd_req_t *req)
+{
+    char line[128];
+
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    for (int i = 0; bt_events_line(i, line, sizeof(line)) > 0; i++) {
+        if (httpd_resp_sendstr_chunk(req, line) != ESP_OK) {
+            return ESP_FAIL;
+        }
+    }
+    return httpd_resp_sendstr_chunk(req, NULL);
+}
+
 void web_start(void)
 {
     static const httpd_uri_t routes[] = {
         {.uri = "/",         .method = HTTP_GET,  .handler = get_page},
         {.uri = "/stations", .method = HTTP_GET,  .handler = get_stations},
         {.uri = "/status",   .method = HTTP_GET,  .handler = send_status},
+        {.uri = "/log",      .method = HTTP_GET,  .handler = get_log},
         {.uri = "/select",   .method = HTTP_POST, .handler = post_select},
         {.uri = "/play",     .method = HTTP_POST, .handler = post_play},
         {.uri = "/favorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = radio_favorite_add},
