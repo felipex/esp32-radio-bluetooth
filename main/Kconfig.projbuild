@@ -25,7 +25,7 @@ menu "A2DP Example Configuration"
         string "Wi-Fi network name (SSID, 2.4 GHz)"
         default ""
         help
-            Network used to receive audio. Leave empty to disable Wi-Fi and
+            Network used to receive the radio. Leave empty to disable Wi-Fi and
             play the test tone.
 
     config EXAMPLE_WIFI_PASSWORD
@@ -34,19 +34,8 @@ menu "A2DP Example Configuration"
         help
             Stored as plain text in sdkconfig and in the firmware.
 
-    choice EXAMPLE_AUDIO_SOURCE
-        prompt "Audio source"
-        default EXAMPLE_AUDIO_SOURCE_PC
-
-        config EXAMPLE_AUDIO_SOURCE_PC
-            bool "PC (tools/send_audio.py)"
-        config EXAMPLE_AUDIO_SOURCE_RADIO
-            bool "Web radio"
-    endchoice
-
     config EXAMPLE_RADIO_URL
         string "Extra web radio address (optional)"
-        depends on EXAMPLE_AUDIO_SOURCE_RADIO
         default ""
         help
             Added to the end of the station list in main/stations.h, until
@@ -56,15 +45,8 @@ menu "A2DP Example Configuration"
 
     config EXAMPLE_RADIO_BUTTON_GPIO
         int "GPIO of the button that changes the station"
-        depends on EXAMPLE_AUDIO_SOURCE_RADIO
         range 0 39
         default 0
         help
             The button connects the pin to ground. GPIO 0 is the BOOT button of most boards.
-
-    config EXAMPLE_AUDIO_PORT
-        int "TCP port that receives audio"
-        depends on EXAMPLE_AUDIO_SOURCE_PC
-        range 1 65535
-        default 5000
 endmenu

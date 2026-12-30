@@ -1,6 +1,5 @@
 /*
- * Where the audio comes from. One implementation is built, chosen in menuconfig:
- * source_pc.c (tools/send_audio.py) or source_radio.c (MP3 web radio).
+ * Where the audio comes from: implemented by source_radio.c (MP3 web radio).
  */
 #pragma once
 
