@@ -20,7 +20,8 @@
 
 #include "esp_bt.h"
 #include "bt_app_core.h"
-#include "audio_net.h"
+#include "audio_source.h"
+#include "wifi.h"
 #include "esp_bt_main.h"
 #include "esp_bt_device.h"
 #include "esp_gap_bt_api.h"
@@ -416,8 +417,8 @@ static int32_t bt_app_a2d_data_cb(uint8_t *data, int32_t len)
         return 0;
     }
 
-    if (audio_net_is_configured()) {
-        audio_net_read(data, len);
+    if (wifi_is_configured()) {
+        audio_source_read(data, len);
         return len;
     }
 
@@ -893,8 +894,9 @@ void app_main(void)
 
     ESP_LOGI(BT_AV_TAG, "Own address:[%s]", bda2str((uint8_t *)esp_bt_dev_get_address(), bda_str, sizeof(bda_str)));
     bt_app_task_start_up();
-    if (audio_net_is_configured()) {
-        audio_net_start();
+    if (wifi_is_configured()) {
+        wifi_start();
+        audio_source_start();
     } else {
         ESP_LOGW(BT_AV_TAG, "Wi-Fi not configured, playing the test tone");
     }

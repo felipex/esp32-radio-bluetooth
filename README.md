@@ -1,8 +1,12 @@
-# Som do PC na caixa Bluetooth, via ESP32
+# Rádio web e som do PC na caixa Bluetooth, via ESP32
 
-O ESP32 recebe pelo Wi-Fi o áudio que está tocando no PC e o envia, em estéreo, para uma caixa ou fone Bluetooth (A2DP).
+O ESP32 recebe áudio pelo Wi-Fi e o envia, em estéreo, para uma caixa ou fone Bluetooth (A2DP). Há dois modos, escolhidos no `menuconfig`:
+
+- **Rádio web:** a placa toca rádios da internet sozinha, sem o PC.
+- **PC:** a placa toca o que estiver tocando no PC.
 
 ```
+rádio na internet   --Wi-Fi/HTTP, MP3-->   ESP32  --Bluetooth A2DP, SBC-->  caixa
 PC (send_audio.py)  --Wi-Fi/TCP, ADPCM-->  ESP32  --Bluetooth A2DP, SBC-->  caixa
 ```
 
@@ -11,9 +15,9 @@ Baseado no exemplo `a2dp_source` da Espressif.
 ## O que é preciso
 
 - Placa com o **ESP32 original** (WROOM-32, WROVER, PICO-D4), com 4 MB de flash ou mais. ESP32-S2, S3, C3, C6 e H2 não servem, porque não têm Bluetooth Clássico.
-- Rede Wi-Fi de **2,4 GHz**, com o PC na mesma rede.
+- Rede Wi-Fi de **2,4 GHz**. No modo PC, o computador precisa estar na mesma rede.
 - ESP-IDF 6.1.
-- PC com Linux, Python 3 e `parec` (PulseAudio, ou PipeWire com compatibilidade PulseAudio).
+- Só para o modo PC: Linux, Python 3 e `parec` (PulseAudio, ou PipeWire com compatibilidade PulseAudio).
 
 ## Configurar e gravar
 
@@ -29,16 +33,29 @@ Se o `idf.py` não for encontrado, ative antes o ambiente do ESP-IDF. No menu, a
 | Target Device MAC address | MAC da caixa; a placa conecta direto nela |
 | Target Device Name | nome da caixa, usado só se o MAC estiver vazio |
 | Wi-Fi network name / password | sua rede; com o nome vazio, a placa toca um tom de teste |
-| TCP port that receives audio | porta do áudio (padrão 5000) |
+| Audio source | **Web radio** ou **PC** (padrão) |
+| Extra web radio address | rádio adicional, no fim da lista (opcional) |
+| GPIO of the button | botão que troca de rádio (padrão 0, o BOOT) |
+| TCP port that receives audio | porta do modo PC (padrão 5000) |
 
 O `sdkconfig.defaults` já vem com o nome e o MAC de uma caixa específica: troque pelos da sua. Para descobri-los, deixe o MAC vazio e veja no monitor as linhas `Nearby device: MAC ..., name "..."`.
 
 A senha do Wi-Fi fica em texto puro no `sdkconfig` e no firmware compilado (`build/`). Os dois estão no `.gitignore`; não os publique.
 
-## Usar
+## Modo rádio web
+
+A música começa sozinha alguns segundos depois que a caixa conecta. **O botão BOOT passa para a próxima rádio**; vários toques seguidos pulam várias. A placa volta na última rádio que tocou.
+
+- Não segure o BOOT ao ligar: a placa entra em modo de gravação e não toca.
+- A lista de rádios fica em `main/stations.h`; depois de editar, grave de novo.
+- Só servem endereços diretos `http://`, em MP3 a 44,1 kHz. Não servem `https://`, AAC nem playlists (`.pls`, `.m3u`): a memória desta placa não comporta.
+
+A cada 10 s, o monitor serial mostra o estado: `underruns` são os cortes, e `skipped`, os trechos de MP3 descartados (alguns a cada troca de rádio são normais).
+
+## Modo PC
 
 1. Ligue a placa e a caixa. Se a caixa não conectar em uns 20 s, coloque-a em modo de pareamento.
-2. Veja o IP da placa no monitor (`ready, send audio to ...`). Vale a pena reservá-lo no roteador.
+2. Veja o IP da placa no monitor (`ready, address ...`). Vale a pena reservá-lo no roteador.
 3. Com a música tocando no PC, rode:
 
 ```
@@ -49,7 +66,7 @@ tools/send_audio.py IP_DA_PLACA
 
 `tools/send_audio.py IP_DA_PLACA --tone` envia um tom que alterna entre esquerda e direita, útil para testar sem música.
 
-## Estatísticas
+### Estatísticas
 
 A cada 10 s, o `send_audio.py` mostra uma linha enviada pela placa:
 
@@ -77,20 +94,20 @@ Prefira essas linhas ao monitor serial durante o uso: abrir a porta serial pode 
 
 ## Limitações
 
-- Atraso de cerca de 1,5 s, mais o da caixa. Serve para música, não para vídeo.
+- No modo PC, atraso de cerca de 1,5 s, mais o da caixa. Serve para música, não para vídeo.
 - Wi-Fi e Bluetooth dividem o mesmo rádio, então travadas longas ainda podem causar cortes.
 - Uma caixa por vez, com o codec SBC.
-- A porta de áudio não tem senha: qualquer aparelho da rede pode enviar som.
+- A porta de áudio do modo PC não tem senha: qualquer aparelho da rede pode enviar som.
 - Testado só em ESP32. A configuração para ESP32-S31 vem do exemplo original e não foi testada aqui.
 
-## Próximos passos: Spotify e rádio web sem o PC
+## Próximos passos: Spotify
 
 > Planejado, ainda não implementado. Levantamento de dezembro de 2026; confira preços e compatibilidade antes de comprar.
 
-O objetivo é a placa buscar a música direto da internet e tocá-la na caixa Bluetooth:
+O objetivo é a placa tocar músicas do Spotify direto da internet:
 
-- **Rádio web:** a placa abre o endereço da rádio e decodifica o áudio. Uma versão simples (MP3 por HTTP) talvez caiba na placa atual.
-- **Spotify:** a placa aparece no app como um aparelho Spotify Connect. Exige conta Premium e uma placa com PSRAM, que a WROOM-32 não tem. A biblioteca [cspot](https://github.com/GluxKind/cspot) faz isso, mas não é oficial: pode parar de funcionar se o Spotify mudar algo, e convém verificar os termos de uso.
+- A placa aparece no app como um aparelho Spotify Connect. Exige conta Premium e uma placa com PSRAM, que a WROOM-32 não tem. Com PSRAM, a rádio também poderia aceitar `https://` e AAC.
+- A biblioteca [cspot](https://github.com/GluxKind/cspot) faz isso, mas não é oficial: pode parar de funcionar se o Spotify mudar algo, e convém verificar os termos de uso.
 
 O [squeezelite-esp32](https://github.com/sle118/squeezelite-esp32) é um firmware pronto com Spotify (via cspot) e saída para caixa Bluetooth. Exige 4 MB de flash e 4 MB de PSRAM, e serve de referência ou alternativa.
 

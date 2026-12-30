@@ -10,15 +10,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
-#include "freertos/timers.h"
-#include "esp_event.h"
 #include "esp_log.h"
-#include "esp_netif.h"
 #include "esp_system.h"
-#include "esp_wifi.h"
 #include "lwip/sockets.h"
 #include "adpcm.h"
-#include "audio_net.h"
+#include "audio_source.h"
 
 #define TAG                  "AUDIO_NET"
 #define BUFFER_BYTES         (48 * 1024)    /* ~1.45 s of ADPCM; at 56 KB the heap nearly ran out */
@@ -28,20 +24,13 @@
 #define FULL_WAIT_MS         (200)          /* wait this long for space before dropping audio */
 #define PLAYER_IDLE_MS       (500)          /* no reads for this long: the speaker is not playing */
 #define CLIENT_TIMEOUT_S     (10)
-#define WIFI_RETRY_MS        (5000)         /* scanning non-stop would starve Bluetooth of radio time */
 #define STATS_INTERVAL_MS    (10000)
 #define RX_FRAMES            (6)
 
 static StreamBufferHandle_t s_buffer;
-static TimerHandle_t s_retry_tmr;
 static volatile bool s_client_connected;
 static volatile uint32_t s_underruns;
 static volatile TickType_t s_last_read;    /* last time the A2DP callback asked for audio */
-
-bool audio_net_is_configured(void)
-{
-    return CONFIG_EXAMPLE_WIFI_SSID[0] != '\0';
-}
 
 /* decode the next frame, or return false if there is none to play now */
 static bool next_frame(int16_t *pcm)
@@ -72,7 +61,7 @@ static bool next_frame(int16_t *pcm)
     return true;
 }
 
-void audio_net_read(uint8_t *data, int32_t len)
+void audio_source_read(uint8_t *data, int32_t len)
 {
     static int16_t s_pcm[ADPCM_FRAME_SAMPLES];
     static size_t s_pcm_left = 0;    /* bytes of s_pcm not played yet */
@@ -193,53 +182,13 @@ static void server_task(void *arg)
     }
 }
 
-static void retry_cb(TimerHandle_t tmr)
-{
-    esp_wifi_connect();
-}
-
-static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
-{
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        wifi_event_sta_disconnected_t *event = data;
-        ESP_LOGW(TAG, "Wi-Fi disconnected, reason %d; retrying in %d s", event->reason, WIFI_RETRY_MS / 1000);
-        xTimerStart(s_retry_tmr, 0);
-    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        ip_event_got_ip_t *event = data;
-        ESP_LOGI(TAG, "ready, send audio to " IPSTR " port %d", IP2STR(&event->ip_info.ip), CONFIG_EXAMPLE_AUDIO_PORT);
-    }
-}
-
-void audio_net_start(void)
+void audio_source_start(void)
 {
     s_buffer = xStreamBufferCreate(BUFFER_BYTES, 1);
-    s_retry_tmr = xTimerCreate("wifiRetry", pdMS_TO_TICKS(WIFI_RETRY_MS), pdFALSE, NULL, retry_cb);
-    if (s_buffer == NULL || s_retry_tmr == NULL) {
+    if (s_buffer == NULL) {
         ESP_LOGE(TAG, "out of memory");
         return;
     }
-
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_t *netif = esp_netif_create_default_wifi_sta();
-    esp_netif_set_hostname(netif, "esp32-a2dp");
-
-    wifi_init_config_t init_cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&init_cfg));
-    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, event_handler, NULL));
-
-    /* the default modem-sleep mode is kept: it is required while Bluetooth is running */
-    wifi_config_t wifi_cfg = {0};
-    strncpy((char *)wifi_cfg.sta.ssid, CONFIG_EXAMPLE_WIFI_SSID, sizeof(wifi_cfg.sta.ssid));
-    strncpy((char *)wifi_cfg.sta.password, CONFIG_EXAMPLE_WIFI_PASSWORD, sizeof(wifi_cfg.sta.password));
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg));
-    /* a 40 MHz channel would cover half of the band Bluetooth hops over */
-    ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW20));
-    ESP_ERROR_CHECK(esp_wifi_start());
-
+    ESP_LOGI(TAG, "waiting for send_audio.py on port %d", CONFIG_EXAMPLE_AUDIO_PORT);
     xTaskCreate(server_task, "audioNet", 4096, NULL, 5, NULL);
 }
