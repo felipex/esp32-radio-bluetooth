@@ -128,3 +128,13 @@ Ao comprar, confira:
 - a PSRAM: o ESP32 original só acessa 4 MB diretamente, mesmo em módulos de 8 MB.
 
 Detalhes de arquitetura e das escolhas de configuração estão no [CLAUDE.md](CLAUDE.md).
+
+## Licença
+
+Copyright (C) 2026 felipe. Este projeto é software livre, sob a [GNU GPL versão 3](LICENSE) (`GPL-3.0-only`), sem nenhuma garantia.
+
+Partes de terceiros mantêm as próprias licenças:
+
+- `main/main.c`, `main/bt_app_core.c` e `main/bt_app_core.h` derivam do exemplo `a2dp_source` da Espressif, publicado como Unlicense ou CC0-1.0.
+- O decodificador de MP3 Helix, da RealNetworks, não está neste repositório: é baixado na compilação, sob a RPSL 1.0 ou a RCSL 1.0. A Free Software Foundation considera a RPSL incompatível com a GPL, o que afeta quem quiser distribuir o firmware já compilado.
+- O ESP-IDF usa a Apache 2.0 e inclui bibliotecas de Wi-Fi e Bluetooth fornecidas só em binário.
