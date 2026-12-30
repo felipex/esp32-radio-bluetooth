@@ -1,0 +1,41 @@
+menu "A2DP Example Configuration"
+    config EXAMPLE_SSP_ENABLED
+        bool "Secure Simple Pairing"
+        depends on BT_CLASSIC_ENABLED
+        default y
+        help
+            This enables the Secure Simple Pairing. If disable this option,
+            Bluedroid will only support Legacy Pairing
+
+    config EXAMPLE_PEER_DEVICE_NAME
+        string "Target Device Name"
+        default "ESP_SPEAKER"
+        help
+            Use this option to set target device name to connect.
+
+    config EXAMPLE_PEER_DEVICE_ADDR
+        string "Target Device MAC address (optional)"
+        default ""
+        help
+            If set (format aa:bb:cc:dd:ee:ff), connect directly to this address
+            and skip device discovery; the target device name is then not used.
+            Leave empty to search for the device by name.
+
+    config EXAMPLE_WIFI_SSID
+        string "Wi-Fi network name (SSID, 2.4 GHz)"
+        default ""
+        help
+            Network used to receive audio. Leave empty to disable Wi-Fi and
+            play the test tone.
+
+    config EXAMPLE_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Stored as plain text in sdkconfig and in the firmware.
+
+    config EXAMPLE_AUDIO_PORT
+        int "TCP port that receives audio"
+        range 1 65535
+        default 5000
+endmenu

@@ -1,0 +1,11 @@
+# contain the Wi-Fi password in plain text
+/sdkconfig
+/sdkconfig.old
+/build/
+
+# music
+*.mp3
+
+/managed_components/
+__pycache__/
+*.pyc

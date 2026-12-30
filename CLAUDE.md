@@ -1,0 +1,57 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+ESP-IDF example (Bluedroid, Classic Bluetooth) in which the ESP32 acts as an A2DP **source**: it discovers a speaker by name, connects and streams PCM audio, which the stack encodes as SBC. It is derived from Espressif's `a2dp_source` example. Supported targets are ESP32 and ESP32-S31; the current `sdkconfig` is for `esp32`, generated with ESP-IDF 6.1.0.
+
+## Commands
+
+If `idf.py` is not on the PATH, activate the environment first: `source ~/.espressif/tools/activate_idf_v6.1.sh`.
+
+```
+idf.py build
+idf.py -p PORT flash monitor     # Ctrl-] exits the monitor
+idf.py menuconfig                # target speaker name and SSP: "A2DP Example Configuration"
+idf.py set-target esp32          # regenerates sdkconfig, discarding local menuconfig changes
+```
+
+There are no automated tests or lint setup. `sdkconfig.ci.test` only overrides the peer name for Espressif's CI. Checking behaviour requires a board, an A2DP sink and the serial log.
+
+## Configuration
+
+- `sdkconfig.defaults` only seeds a new `sdkconfig`; editing it does not change an existing one. Persistent settings should go in both.
+- `CONFIG_EXAMPLE_PEER_DEVICE_NAME` (default `ESP_SPEAKER`) must match the sink's advertised name exactly.
+- `CONFIG_EXAMPLE_PEER_DEVICE_ADDR`, when set, skips discovery: the app starts in UNCONNECTED and the first heartbeat connects to that MAC. The name is then unused.
+- `CMakeLists.txt` sets `MINIMAL_BUILD`, so a newly used ESP-IDF component must be added to `PRIV_REQUIRES` in `main/CMakeLists.txt`.
+
+- `CONFIG_EXAMPLE_WIFI_SSID` empty means no Wi-Fi: the app plays the test tone. The Wi-Fi password lives only in `sdkconfig` as plain text; do not copy it to `sdkconfig.defaults` or print it.
+
+## Architecture
+
+**Task dispatch (`bt_app_core.c`)**: A2DP and AVRCP callbacks do not do the work themselves. They call `bt_app_work_dispatch()`, which copies the params to the heap and queues them (10 entries) for `BtAppTask`, which runs the handler and frees the copy. The copy is shallow: event params containing pointers need a `p_copy_cback`, with a matching `p_free_cback`.
+
+The exceptions are:
+- `bt_app_gap_cb` (discovery, pairing) runs directly in the Bluetooth stack's callback context and also writes `s_a2d_state`, so that state is modified from two tasks.
+- `bt_app_a2d_data_cb` is called by the stack to fetch PCM and must not block. It currently generates a 441 Hz test tone (16-bit, 44.1 kHz, stereo, matching the preferred codec configuration); this is where a real audio source plugs in.
+
+**State machine (`main.c`)**: `bt_app_av_sm_hdlr` dispatches on `s_a2d_state` and receives both A2DP events and `BT_APP_HEART_BEAT_EVT`, posted by a 10 s timer. The heartbeat drives progress; stack events alone do not:
+
+- DISCOVERING → DISCOVERED → CONNECTING happens in the GAP callback. A device is accepted only if its Class of Device has the Rendering bit **and** its EIR name matches. Discovery restarts until one is found.
+- CONNECTING falls back to UNCONNECTED after 2 heartbeats; UNCONNECTED reconnects to the saved address on the next heartbeat, without rediscovering.
+- CONNECTED has a sub-state, `s_media_state` (IDLE → STARTING → STARTED), handled in `bt_app_av_media_proc`. Streaming is continuous; if the sink suspends it, the next heartbeat restarts it. The upstream demo cycle (suspend, disconnect and reconnect after ~100 s), still described in the README, was removed.
+
+A new A2DP event must be handled in every state handler where it can arrive, otherwise it is logged as "unhandled event".
+
+**Audio over Wi-Fi (`audio_net.c`)**: a TCP server (default port 5000) receives 386-byte self-contained IMA ADPCM frames (44.1 kHz; mid at full rate and side at half rate, layout in `adpcm.h`) into a 48 KB stream buffer (~1.45 s; heap is the limit: with 56 KB and a 23 KB TCP window, free heap dropped to 3 KB after a Wi-Fi stall). The PC sends in real time, so the usable reserve against Wi-Fi stalls is `PREBUFFER_BYTES`, not the buffer size. Full-rate left/right (44.8 kB/s) was tried and exceeds what Wi-Fi sustains while Bluetooth is streaming (~41 kB/s). `bt_app_a2d_data_cb` drains and decodes it through `audio_net_read()`. The TCP task is the only writer and the data callback the only reader; both handle whole frames only. Missing audio becomes silence until the buffer refills to the prebuffer level. On the PC, `tools/send_audio.py IP` sends whatever is playing (`--tone` sends a test tone) and prints the board statistics sent back every 10 s; prefer that to the monitor, since opening the serial port resets the board. The encoder there and `adpcm.c` must stay in sync, as must the SBC channel mode and sample rate.
+
+**Codec negotiation**: when the sink reports its capabilities, `bt_app_a2d_set_pref_mcc` requests a preferred SBC configuration, provided the sink supports it. This project requests joint stereo with max bitpool 40 (53 is the usual high-quality value). Mono with bitpool 35 was used before and needs less radio time, which Wi-Fi and Bluetooth share.
+
+**AVRCP**: only the controller role is used. Volume changes reported by the sink are only logged in `bt_av_notify_evt_handler`; the upstream demo behaviour of raising the volume by 5 each time was removed.
+
+## Limitations (from the README)
+
+- At most one A2DP sink connection at a time, and source and sink roles cannot be used together. Coexistence with SPP/HFP is possible.
+- The internal codec supports only SBC; AAC requires an external codec with registered Stream Endpoints.
+- Keep the ACL connection count at 2, not 1: one is used for A2DP and the other for AVRCP.
