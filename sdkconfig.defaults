@@ -23,3 +23,5 @@ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 # The board sends little: small transmit buffers, so that the web page cannot exhaust the heap
 CONFIG_LWIP_TCP_SND_BUF_DEFAULT=2880
 CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=8
+# There is no memory for TLS
+CONFIG_ESP_HTTP_CLIENT_ENABLE_HTTPS=n

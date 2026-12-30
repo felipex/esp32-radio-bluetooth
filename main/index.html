@@ -14,59 +14,112 @@ main{max-width:32rem;margin:auto;padding:1.5rem 16px 3rem}
 header{min-height:5.5rem}
 #state{margin:0;color:var(--dim);font-size:.95rem}
 h1{margin:.2rem 0 0;font-size:1.75rem;line-height:1.15;text-wrap:balance}
-ul{list-style:none;margin:1rem 0 0;padding:0;border-top:1px solid var(--line)}
+form{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+input,select{min-height:3rem;padding:0 .75rem;border:1px solid var(--dim);border-radius:4px;background:none;color:inherit;font:inherit}
+option{color:#23201b;background:#fff}
+input{flex:1 1 100%;min-width:0}
+select{flex:1}
+form button{width:auto;min-height:3rem;padding:0 1.25rem;border-radius:4px;background:var(--fg);color:var(--bg);font-weight:600}
+h2{margin:2rem 0 0;font-size:1rem}
+#msg{margin:.75rem 0 0;color:var(--dim)}
+#msg:empty,ul:empty{display:none}
+li button{overflow-wrap:anywhere}
+ul{list-style:none;margin:.5rem 0 0;padding:0;border-top:1px solid var(--line)}
 li{border-bottom:1px solid var(--line)}
 button{width:100%;min-height:3.4rem;padding:.6rem .75rem;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 button small{display:block;color:var(--dim)}
 button[aria-pressed=true]{background:var(--on);color:var(--onfg);font-weight:600}
 button[aria-pressed=true] small{color:inherit;font-weight:400}
-button:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--on);outline-offset:2px}
 </style>
 </head>
 <body>
 <main>
 <header aria-live="polite"><p id="state">Carregando…</p><h1 id="name"></h1></header>
+<h2>Minhas rádios</h2>
 <ul id="list"></ul>
+<h2 id="find">Buscar outra rádio</h2>
+<form id="form" aria-labelledby="find">
+<input id="q" type="search" placeholder="Nome ou estilo, como MPB ou rock" aria-label="Nome ou estilo" enterkeyhint="search" required>
+<select id="where" aria-label="País"><option value="">Todos os países</option><option value="BR">Só Brasil</option></select>
+<button>Buscar</button>
+</form>
+<p id="msg" role="status"></p>
+<ul id="results"></ul>
 </main>
 <script>
 const $=id=>document.getElementById(id)
-const STATES=['A caixa Bluetooth não está conectada','Conectando à rádio…','Tocando agora']
+const STATES=['A caixa Bluetooth não está conectada','Conectando à rádio…','Tocando agora','Não foi possível tocar']
+const CATALOG=['http://de1.api.radio-browser.info','http://fi1.api.radio-browser.info','http://all.api.radio-browser.info']
 let names=[],busy=false
-const split=n=>{const m=n.match(/^(.*?)\s*\((.*)\)$/);return m?[m[1],m[2]]:[n,'']}
+const split=n=>{const m=n.match(/^(.*?)\s*\((.*)\)$/);return m&&m[1]?[m[1],m[2]]:[n,'']}
 async function call(url,opt){
-  const r=await fetch(url,{...opt,signal:AbortSignal.timeout(6000)})
+  const r=await fetch(url,{...opt,signal:AbortSignal.timeout(8000)})
   if(!r.ok)throw Error(r.status)
   return r
 }
+const post=(url,body)=>call(url,{method:'POST',headers:{'X-Radio':'1'},body})
+function item(title,detail,onclick){
+  const li=document.createElement('li'),b=document.createElement('button')
+  b.append(title)
+  if(detail){const s=document.createElement('small');s.textContent=detail;b.append(s)}
+  b.onclick=onclick
+  li.append(b)
+  return li
+}
 function show(s){
-  $('state').textContent=STATES[s.state]
-  $('name').textContent=split(names[s.station]||'')[0]
+  $('state').textContent=s.error?s.error:STATES[s.state]
+  $('name').textContent=split(s.name)[0]
   document.querySelectorAll('#list button').forEach((b,i)=>b.setAttribute('aria-pressed',i===s.station))
 }
 const lost=()=>{$('state').textContent='Sem resposta da placa. Tentando de novo…'}
-async function select(i){
+async function change(station,name,send){
   busy=true
-  show({station:i,state:1})
-  try{await call('/select?station='+i,{method:'POST'})}catch{lost()}
+  show({station,name,state:1})
+  try{await send()}catch{lost()}
   busy=false
+}
+async function load(){
+  names=(await(await call('/stations')).text()).trim().split('\n')
+  $('list').replaceChildren(...names.map((n,i)=>item(...split(n),()=>change(i,n,()=>post('/select?station='+i)))))
 }
 async function refresh(){
   if(!document.hidden&&!busy)try{
-    if(!names.length){
-      names=(await(await call('/stations')).text()).trim().split('\n')
-      $('list').replaceChildren(...names.map((n,i)=>{
-        const li=document.createElement('li'),b=document.createElement('button'),[t,d]=split(n)
-        b.append(t)
-        if(d){const s=document.createElement('small');s.textContent=d;b.append(s)}
-        b.onclick=()=>select(i)
-        li.append(b)
-        return li
-      }))
-    }
     const s=await(await call('/status')).json()
+    if(names[s.station]!==s.name)await load()
     if(!busy)show(s)
   }catch{if(!busy)lost()}
   setTimeout(refresh,3000)
+}
+async function catalog(path){
+  for(const host of CATALOG)try{return await(await call(host+path)).json()}catch{}
+  throw Error()
+}
+function play(s){
+  scrollTo({top:0})
+  /* the catalog asks to be told which stations are used */
+  catalog('/json/url/'+s.stationuuid).catch(()=>{})
+  change(-1,s.name,()=>post('/play',s.url_resolved+'\n'+s.name))
+}
+$('form').onsubmit=async e=>{
+  e.preventDefault()
+  $('q').blur()
+  $('results').replaceChildren()
+  $('msg').textContent='Buscando…'
+  const base='/json/stations/search?codec=MP3&is_https=false&hidebroken=true&order=clickcount&reverse=true&bitrateMax=192&limit=40'+($('where').value&&'&countrycode='+$('where').value)
+  const q=encodeURIComponent($('q').value.trim())
+  try{
+    const found=(await Promise.all(['&name=','&tag='].map(k=>catalog(base+k+q)))).flat()
+    const urls=new Set()
+    const list=found.sort((a,b)=>b.clickcount-a.clickcount).filter(s=>{
+      s.name=s.name.replace(/\s+/g,' ').trim().slice(0,40)
+      const ok=/^http:\/\/[!-~]{1,240}$/.test(s.url_resolved)&&s.name&&!urls.has(s.url_resolved)
+      urls.add(s.url_resolved)
+      return ok
+    }).slice(0,40)
+    $('msg').textContent=list.length?'':'Nenhuma rádio encontrada que esta placa possa tocar. Tente outro nome ou estilo.'
+    $('results').replaceChildren(...list.map(s=>item(s.name,[s.state||s.country,s.tags.split(',').slice(0,3).join(', '),s.bitrate?s.bitrate+' kbps':''].filter(Boolean).join(' · '),()=>play(s))))
+  }catch{$('msg').textContent='O catálogo de rádios não respondeu. Verifique a internet do celular e tente de novo.'}
 }
 refresh()
 </script>

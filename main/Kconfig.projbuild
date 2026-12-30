@@ -49,7 +49,8 @@ menu "A2DP Example Configuration"
         depends on EXAMPLE_AUDIO_SOURCE_RADIO
         default ""
         help
-            Added to the end of the station list in main/stations.h.
+            Added to the end of the station list in main/stations.h, until
+            another one is chosen in the search of the web page.
             Direct address of an MP3 stream at 44.1 kHz, starting with http://.
             https, AAC and playlists (.pls, .m3u) are not supported.
 

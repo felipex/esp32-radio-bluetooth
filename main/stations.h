@@ -22,6 +22,4 @@ static const station_t s_stations[] = {
     {"Lush (vocal, eletrônica)",           SOMAFM("lush")},
     {"Drone Zone (ambiente espacial)",     SOMAFM("dronezone")},
     {"Boot Liquor (country)",              SOMAFM("bootliquor")},
-    /* last, and only if set in menuconfig */
-    {"Rádio do menuconfig",                CONFIG_EXAMPLE_RADIO_URL},
 };

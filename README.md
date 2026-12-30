@@ -34,7 +34,7 @@ Se o `idf.py` não for encontrado, ative antes o ambiente do ESP-IDF. No menu, a
 | Target Device Name | nome da caixa, usado só se o MAC estiver vazio |
 | Wi-Fi network name / password | sua rede; com o nome vazio, a placa toca um tom de teste |
 | Audio source | **Web radio** ou **PC** (padrão) |
-| Extra web radio address | rádio adicional, no fim da lista (opcional) |
+| Extra web radio address | rádio adicional, no fim da lista (opcional); a escolhida pela busca a substitui |
 | GPIO of the button | botão que troca de rádio (padrão 0, o BOOT) |
 | TCP port that receives audio | porta do modo PC (padrão 5000) |
 
@@ -50,6 +50,14 @@ A música começa sozinha alguns segundos depois que a caixa conecta. Há duas f
 - **Pelo botão BOOT:** cada toque passa para a próxima; vários toques seguidos pulam várias.
 
 A placa volta na última rádio que tocou.
+
+### Buscar outras rádios
+
+A página também busca rádios do mundo todo, por nome ou estilo, no [Radio Browser](https://www.radio-browser.info), um catálogo comunitário e gratuito. Dá para limitar a busca ao Brasil.
+
+- Toque num resultado para ouvir. A rádio entra no fim de "Minhas rádios", no lugar da última que você buscou.
+- Quem consulta o catálogo é o celular, que precisa de internet. O Radio Browser recebe o texto buscado e qual rádio foi escolhida.
+- A busca já esconde as rádios em `https://`, em outros formatos ou acima de 192 kbps. Mesmo assim, algumas não tocam; a página mostra o motivo.
 
 - Não segure o BOOT ao ligar: a placa entra em modo de gravação e não toca.
 - A lista de rádios fica em `main/stations.h`; depois de editar, grave de novo.
@@ -104,6 +112,21 @@ Prefira essas linhas ao monitor serial durante o uso: abrir a porta serial pode 
 - Uma caixa por vez, com o codec SBC.
 - Não há senha: qualquer aparelho da rede pode trocar a rádio ou, no modo PC, enviar som.
 - Testado só em ESP32. A configuração para ESP32-S31 vem do exemplo original e não foi testada aqui.
+
+## Outras plataformas
+
+> Levantamento de dezembro de 2026, para a placa atual (WROOM-32, sem PSRAM).
+
+Quase todas entregam o áudio por `https://`, para o qual falta memória nesta placa. Uma saída é uma "ponte" (ainda não implementada): um programa num PC ou Raspberry Pi sempre ligado, que converte o áudio para MP3 a 44,1 kHz e o entrega por `http://`, como se fosse mais uma rádio.
+
+| Plataforma | Nesta placa | Observação |
+|---|---|---|
+| [Radio Browser](https://www.radio-browser.info) | **sim, já incluído** | de 117 rádios brasileiras em `http://` e MP3 testadas, 97 estavam no formato certo |
+| [Funkwhale](https://www.funkwhale.audio) (federada, ActivityPub) | com ponte, ou talvez com servidor próprio em `http://` | o servidor open.audio permite ouvir sem conta, mas exige `https://`; reprodução não testada |
+| [Audius](https://docs.audius.org/developers/api/stream-track) (descentralizada) | com ponte | MP3, mas em `https://`; a faixa testada era de 48 kHz |
+| [Internet Archive](https://archive.org) | com ponte | MP3, mas o arquivo final vem por `https://` |
+| [SoundCloud](https://developers.soundcloud.com/blog/api-streaming-urls) | não recomendado | está trocando o MP3 por AAC em HLS |
+| [Last.fm](https://www.last.fm/api/scrobbling) | não toca música | encerrou o streaming em 2014; serve só para registrar o que foi ouvido |
 
 ## Próximos passos: Spotify
 

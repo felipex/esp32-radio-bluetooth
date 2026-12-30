@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "radio.h"
@@ -15,12 +16,23 @@ static esp_err_t get_page(httpd_req_t *req)
     return httpd_resp_sendstr(req, index_html_start);
 }
 
-/* {"station":0,"state":2} */
+/* Changing something requires this header. Browsers do not let other sites send it, so a page open on
+ * the phone cannot control the radio behind the user's back. */
+static bool from_our_page(httpd_req_t *req)
+{
+    return httpd_req_get_hdr_value_len(req, "X-Radio") > 0;
+}
+
+/* {"station":0,"state":2,"name":"...","error":""} */
 static esp_err_t send_status(httpd_req_t *req)
 {
-    char json[48];
+    char name[RADIO_NAME_BYTES];
+    char json[RADIO_NAME_BYTES + 160];
+    int station = radio_station();
 
-    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d}", radio_station(), radio_state());
+    radio_station_name(station, name);
+    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"name\":\"%s\",\"error\":\"%s\"}",
+             station, radio_state(), name, radio_error());
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
@@ -32,7 +44,9 @@ static esp_err_t get_stations(httpd_req_t *req)
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     for (int i = 0; i < radio_station_count(); i++) {
-        if (httpd_resp_sendstr_chunk(req, radio_station_name(i)) != ESP_OK ||
+        char name[RADIO_NAME_BYTES];
+        radio_station_name(i, name);
+        if (httpd_resp_sendstr_chunk(req, name) != ESP_OK ||
                 httpd_resp_sendstr_chunk(req, "\n") != ESP_OK) {
             return ESP_FAIL;
         }
@@ -46,7 +60,7 @@ static esp_err_t post_select(httpd_req_t *req)
     char value[8];
     char *end;
 
-    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+    if (from_our_page(req) && httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
             httpd_query_key_value(query, "station", value, sizeof(value)) == ESP_OK) {
         long station = strtol(value, &end, 10);
         if (end != value && *end == '\0' && radio_select(station)) {
@@ -56,6 +70,32 @@ static esp_err_t post_select(httpd_req_t *req)
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid station");
 }
 
+/* the body has two lines: address and name */
+static esp_err_t post_play(httpd_req_t *req)
+{
+    char body[RADIO_URL_BYTES + RADIO_NAME_BYTES];
+    size_t got = 0;
+
+    if (from_our_page(req) && req->content_len < sizeof(body)) {
+        while (got < req->content_len) {
+            int n = httpd_req_recv(req, body + got, req->content_len - got);
+            if (n <= 0) {
+                return ESP_FAIL;
+            }
+            got += n;
+        }
+        body[got] = '\0';
+        char *name = strchr(body, '\n');
+        if (name != NULL) {
+            *name++ = '\0';
+            if (radio_play_url(body, name)) {
+                return send_status(req);
+            }
+        }
+    }
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid address or name");
+}
+
 void web_start(void)
 {
     static const httpd_uri_t routes[] = {
@@ -63,6 +103,7 @@ void web_start(void)
         {.uri = "/stations", .method = HTTP_GET,  .handler = get_stations},
         {.uri = "/status",   .method = HTTP_GET,  .handler = send_status},
         {.uri = "/select",   .method = HTTP_POST, .handler = post_select},
+        {.uri = "/play",     .method = HTTP_POST, .handler = post_play},
     };
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     httpd_handle_t server;
