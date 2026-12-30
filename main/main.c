@@ -46,7 +46,12 @@
 
 /* connection timing, in heart beats of 1 s */
 #define HEART_BEAT_MS            (1000)
-#define RETRY_WAIT               (3)     /* between attempts (of ~5 s each), so that the speaker can call us */
+/* The board either calls the speaker (~5 s) or waits for its call, never both: when the calls crossed, the stack
+ * lost track of the link and every later attempt failed with "Conn Exists". */
+#define FIRST_WAIT               (3)
+#define RETRY_WAIT               (6)
+#define INCOMING_WAIT            (10)    /* the speaker has called: let it finish */
+#define MAX_SILENT_FAILURES      (3)     /* attempts that failed without using the radio: the stack is stuck */
 #define CONNECT_TIMEOUT          (20)
 #define MEDIA_CHECK_WAIT         (3)
 #define MEDIA_START_TIMEOUT      (5)
@@ -56,6 +61,7 @@
 enum {
     BT_APP_STACK_UP_EVT   = 0x0000,    /* event for stack up */
     BT_APP_HEART_BEAT_EVT = 0xff00,    /* event for heart beat */
+    BT_APP_LINK_UP_EVT    = 0xff01,    /* there is a radio link, not yet an audio connection */
 };
 
 /* A2DP global states */
@@ -134,6 +140,9 @@ static int s_a2d_state = APP_AV_STATE_IDLE;                   /* A2DP global sta
 static int s_media_state = APP_AV_MEDIA_STATE_IDLE;           /* sub states of APP_AV_STATE_CONNECTED */
 static int16_t s_test_tone[TEST_TONE_PERIOD_SAMPLES];          /* one period of the test tone */
 static int s_wait = 0;                                        /* heart beats left until the next action in the current state */
+static int s_silent_failures = 0;
+static volatile uint32_t s_link_events;                       /* links opened, closed or not answered */
+static uint32_t s_link_events_before;                         /* the same, when the last attempt started */
 static int s_media_failures = 0;                              /* attempts to start the music, since it last played */
 static TickType_t s_media_start;
 static volatile TickType_t s_last_data;                       /* when the stack last asked for audio */
@@ -350,15 +359,18 @@ static void bt_app_gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *pa
 #endif
 
     case ESP_BT_GAP_ACL_CONN_CMPL_STAT_EVT:
+        s_link_events++;
         ESP_LOGI(BT_AV_TAG, "link: status 0x%x", param->acl_conn_cmpl_stat.stat);
         if (param->acl_conn_cmpl_stat.stat == ESP_BT_STATUS_SUCCESS ||
                 param->acl_conn_cmpl_stat.stat == ESP_BT_STATUS_HCI_SUCCESS) {
             bt_events_add("sinal com a caixa estabelecido", 0);
+            bt_app_work_dispatch(bt_app_av_sm_hdlr, BT_APP_LINK_UP_EVT, NULL, 0, NULL, NULL);
         } else {
             bt_events_add("a caixa não respondeu", param->acl_conn_cmpl_stat.stat);
         }
         break;
     case ESP_BT_GAP_ACL_DISCONN_CMPL_STAT_EVT:
+        s_link_events++;
         ESP_LOGI(BT_AV_TAG, "link closed: reason 0x%x", param->acl_disconn_cmpl_stat.reason);
         switch (param->acl_disconn_cmpl_stat.reason) {
         case ESP_BT_STATUS_HCI_CONNECTION_TOUT:
@@ -423,7 +435,7 @@ static void bt_av_hdl_stack_evt(uint16_t event, void *p_param)
 
         if (str2bda(remote_device_addr, s_peer_bda)) {
             ESP_LOGI(BT_AV_TAG, "Target address set to %s, skipping device discovery", remote_device_addr);
-            enter_unconnected(1);
+            enter_unconnected(FIRST_WAIT);
         } else {
             if (remote_device_addr[0] != '\0') {
                 ESP_LOGE(BT_AV_TAG, "Invalid target address \"%s\", searching by name", remote_device_addr);
@@ -495,6 +507,13 @@ static void bt_app_av_sm_hdlr(uint16_t event, void *param)
 {
     if (event != BT_APP_HEART_BEAT_EVT) {
         ESP_LOGI(BT_AV_TAG, "%s state: %d, event: 0x%x", __func__, s_a2d_state, event);
+    }
+
+    if (event == BT_APP_LINK_UP_EVT) {
+        if (s_a2d_state == APP_AV_STATE_UNCONNECTED) {
+            s_wait = INCOMING_WAIT;
+        }
+        return;
     }
 
     /* select handler according to different states */
@@ -603,8 +622,22 @@ static void enter_connected(void)
     s_a2d_state = APP_AV_STATE_CONNECTED;
     s_media_state = APP_AV_MEDIA_STATE_IDLE;
     s_media_failures = 0;
+    s_silent_failures = 0;
     s_wait = 1;
     esp_bt_gap_set_scan_mode(ESP_BT_NON_CONNECTABLE, ESP_BT_NON_DISCOVERABLE);
+}
+
+/* A stack that is stuck fails at once, without a page timeout or any other event of the link. Only a restart of the
+ * Bluetooth controller clears it, and restarting the board is the simplest way; the station is remembered. */
+static void attempt_failed(void)
+{
+    if (s_link_events != s_link_events_before) {
+        s_silent_failures = 0;
+    } else if (++s_silent_failures >= MAX_SILENT_FAILURES) {
+        ESP_LOGE(BT_AV_TAG, "Bluetooth is stuck, restarting");
+        esp_restart();
+    }
+    enter_unconnected(RETRY_WAIT);
 }
 
 /* the connection may have been started by either side */
@@ -620,11 +653,16 @@ static void connection_state_changed(esp_a2d_cb_param_t *a2d)
         }
         break;
     case ESP_A2D_CONNECTION_STATE_CONNECTING:
+        if (s_a2d_state == APP_AV_STATE_UNCONNECTED) {
+            s_link_events_before = s_link_events - 1;    /* started by the speaker, so there is a link */
+        }
         s_wait = CONNECT_TIMEOUT;
         s_a2d_state = APP_AV_STATE_CONNECTING;
         break;
     case ESP_A2D_CONNECTION_STATE_DISCONNECTED:
-        enter_unconnected(RETRY_WAIT);
+        if (s_a2d_state == APP_AV_STATE_CONNECTING) {
+            attempt_failed();
+        }
         break;
     default:
         break;
@@ -654,6 +692,8 @@ static void bt_app_av_state_unconnected_hdlr(uint16_t event, void *param)
                  bda[0], bda[1], bda[2], bda[3], bda[4], bda[5]);
         s_wait = CONNECT_TIMEOUT;
         s_a2d_state = APP_AV_STATE_CONNECTING;
+        s_link_events_before = s_link_events;
+        esp_bt_gap_set_scan_mode(ESP_BT_NON_CONNECTABLE, ESP_BT_NON_DISCOVERABLE);
         esp_a2d_source_connect(s_peer_bda);
         break;
     }
@@ -687,7 +727,7 @@ static void bt_app_av_state_connecting_hdlr(uint16_t event, void *param)
     case BT_APP_HEART_BEAT_EVT:
         if (--s_wait <= 0) {
             bt_events_add("tentativa de conexão sem resultado", 0);
-            enter_unconnected(1);
+            attempt_failed();
         }
         break;
     case ESP_A2D_REPORT_SNK_DELAY_VALUE_EVT: {
@@ -962,6 +1002,13 @@ static void bt_av_hdl_avrc_ct_evt(uint16_t event, void *p_param)
 void app_main(void)
 {
     char bda_str[18] = {0};
+    esp_reset_reason_t reason = esp_reset_reason();
+    if (reason == ESP_RST_SW) {
+        bt_events_add("a placa se reiniciou: o Bluetooth tinha travado", 0);
+    } else {
+        bt_events_add("placa ligada, motivo", reason);
+    }
+
     /* initialize NVS — it is used to store PHY calibration data */
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
