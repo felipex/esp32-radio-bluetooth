@@ -67,12 +67,9 @@ bool bt_app_work_dispatch(bt_app_cb_t p_cback, uint16_t event, void *p_params, i
 
 /**
  * @brief    start up the application task
+ *
+ * @return  false if there is not enough memory
  */
-void bt_app_task_start_up(void);
-
-/**
- * @brief    shut down the application task
- */
-void bt_app_task_shut_down(void);
+bool bt_app_task_start_up(void);
 
 #endif /* __BT_APP_CORE_H__ */

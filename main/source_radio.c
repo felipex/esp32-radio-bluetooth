@@ -180,7 +180,9 @@ void audio_source_read(uint8_t *data, int32_t len)
 
 static bool player_active(void)
 {
-    return s_has_read && xTaskGetTickCount() - s_last_read < pdMS_TO_TICKS(PLAYER_IDLE_MS);
+    /* read before the clock: the BTC task updates it at any moment, and a time in the future would look very old */
+    TickType_t last_read = s_last_read;
+    return s_has_read && xTaskGetTickCount() - last_read < pdMS_TO_TICKS(PLAYER_IDLE_MS);
 }
 
 static esp_err_t favorite_get(int slot, char field, char *value, size_t size)

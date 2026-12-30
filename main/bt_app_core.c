@@ -29,7 +29,6 @@ static void bt_app_work_dispatched(bt_app_msg_t *msg);
  * STATIC VARIABLE DEFINITIONS
  ********************************/
 static QueueHandle_t s_bt_app_task_queue = NULL;
-static TaskHandle_t s_bt_app_task_handle = NULL;
 
 /*********************************
  * STATIC FUNCTION DEFINITIONS
@@ -124,29 +123,8 @@ bool bt_app_work_dispatch(bt_app_cb_t p_cback, uint16_t event, void *p_params, i
     return false;
 }
 
-void bt_app_task_start_up(void)
+bool bt_app_task_start_up(void)
 {
     s_bt_app_task_queue = xQueueCreate(10, sizeof(bt_app_msg_t));
-    xTaskCreate(bt_app_task_handler, "BtAppTask", 4096, NULL, 10, &s_bt_app_task_handle);
-}
-
-void bt_app_task_shut_down(void)
-{
-    if (s_bt_app_task_handle) {
-        vTaskDelete(s_bt_app_task_handle);
-        s_bt_app_task_handle = NULL;
-    }
-    if (s_bt_app_task_queue) {
-        bt_app_msg_t msg;
-        while (xQueueReceive(s_bt_app_task_queue, &msg, 0) == pdTRUE) {
-            if (msg.param) {
-                if (msg.free_cb) {
-                    msg.free_cb(msg.param);
-                }
-                free(msg.param);
-            }
-        }
-        vQueueDelete(s_bt_app_task_queue);
-        s_bt_app_task_queue = NULL;
-    }
+    return s_bt_app_task_queue != NULL && xTaskCreate(bt_app_task_handler, "BtAppTask", 4096, NULL, 10, NULL) == pdPASS;
 }

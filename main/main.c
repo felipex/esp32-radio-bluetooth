@@ -6,7 +6,6 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
 #include <string.h>
 #include <inttypes.h>
 #include <math.h>
@@ -61,6 +60,7 @@
 #define MEDIA_START_TIMEOUT      (5)
 #define MEDIA_STALL_TIMEOUT_MS   (5000)
 #define MAX_MEDIA_FAILURES       (4)     /* then the connection is made again */
+#define START_RETRY_MS           (5000)  /* before restarting, if Bluetooth does not start */
 
 enum {
     BT_APP_STACK_UP_EVT   = 0x0000,    /* event for stack up */
@@ -150,7 +150,6 @@ static uint32_t s_link_events_before;                         /* the same, when 
 static int s_media_failures = 0;                              /* attempts to start the music, since it last played */
 static TickType_t s_media_start;
 static volatile TickType_t s_last_data;                       /* when the stack last asked for audio */
-static uint32_t s_pkt_cnt = 0;                                /* count of packets */
 static esp_avrc_rn_evt_cap_mask_t s_avrc_peer_rn_cap;         /* AVRC target notification event capability bit mask */
 static volatile int s_volume = -1;                            /* 0 to AVRC_MAX_VOLUME, or -1 if unknown */
 static TimerHandle_t s_tmr;                                   /* handle of heart beat timer */
@@ -831,9 +830,7 @@ static void bt_app_av_state_connected_hdlr(uint16_t event, void *param)
     }
     case ESP_A2D_AUDIO_STATE_EVT: {
         a2d = (esp_a2d_cb_param_t *)(param);
-        if (ESP_A2D_AUDIO_STATE_STARTED == a2d->audio_stat.state) {
-            s_pkt_cnt = 0;
-        } else if (s_media_state == APP_AV_MEDIA_STATE_STARTED) {
+        if (a2d->audio_stat.state != ESP_A2D_AUDIO_STATE_STARTED && s_media_state == APP_AV_MEDIA_STATE_STARTED) {
             /* stream suspended by the peer: started again after a while */
             bt_events_add("a caixa pausou a música", 0);
             s_wait = MEDIA_CHECK_WAIT;
@@ -938,7 +935,7 @@ static void bt_av_volume_changed(void)
     }
 }
 
-void bt_av_notify_evt_handler(uint8_t event_id, esp_avrc_rn_param_t *event_parameter)
+static void bt_av_notify_evt_handler(uint8_t event_id, esp_avrc_rn_param_t *event_parameter)
 {
     switch (event_id) {
     /* when volume changed locally on target, this event comes */
@@ -1030,6 +1027,14 @@ static void bt_av_hdl_avrc_ct_evt(uint16_t event, void *p_param)
  * MAIN ENTRY POINT
  ********************************/
 
+/* without Bluetooth the board is useless, and the cause may be temporary */
+static void bluetooth_failed(const char *what)
+{
+    ESP_LOGE(BT_AV_TAG, "%s failed, restarting", what);
+    vTaskDelay(pdMS_TO_TICKS(START_RETRY_MS));
+    esp_restart();
+}
+
 void app_main(void)
 {
     char bda_str[18] = {0};
@@ -1056,26 +1061,22 @@ void app_main(void)
 
     esp_bt_controller_config_t bt_cfg = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
     if (esp_bt_controller_init(&bt_cfg) != ESP_OK) {
-        ESP_LOGE(BT_AV_TAG, "%s initialize controller failed", __func__);
-        return;
+        bluetooth_failed("controller init");
     }
     if (esp_bt_controller_enable(ESP_BT_MODE_CLASSIC_BT) != ESP_OK) {
-        ESP_LOGE(BT_AV_TAG, "%s enable controller failed", __func__);
-        return;
+        bluetooth_failed("controller enable");
     }
 
     esp_bluedroid_config_t bluedroid_cfg = BT_BLUEDROID_INIT_CONFIG_DEFAULT();
 #if (CONFIG_EXAMPLE_SSP_ENABLED == false)
     bluedroid_cfg.ssp_en = false;
 #endif
-    if ((ret = esp_bluedroid_init_with_cfg(&bluedroid_cfg)) != ESP_OK) {
-        ESP_LOGE(BT_AV_TAG, "%s initialize bluedroid failed: %s", __func__, esp_err_to_name(ret));
-        return;
+    if (esp_bluedroid_init_with_cfg(&bluedroid_cfg) != ESP_OK) {
+        bluetooth_failed("bluedroid init");
     }
 
     if (esp_bluedroid_enable() != ESP_OK) {
-        ESP_LOGE(BT_AV_TAG, "%s enable bluedroid failed", __func__);
-        return;
+        bluetooth_failed("bluedroid enable");
     }
 
 #if (CONFIG_EXAMPLE_SSP_ENABLED == true)
@@ -1094,7 +1095,9 @@ void app_main(void)
     esp_bt_gap_set_pin(pin_type, 0, pin_code);
 
     ESP_LOGI(BT_AV_TAG, "Own address:[%s]", bda2str((uint8_t *)esp_bt_dev_get_address(), bda_str, sizeof(bda_str)));
-    bt_app_task_start_up();
+    if (!bt_app_task_start_up()) {
+        bluetooth_failed("application task");
+    }
     if (wifi_is_configured()) {
         wifi_start();
         audio_source_start();

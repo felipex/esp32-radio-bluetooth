@@ -25,3 +25,6 @@ CONFIG_LWIP_TCP_SND_BUF_DEFAULT=2880
 CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=8
 # There is no memory for TLS
 CONFIG_ESP_HTTP_CLIENT_ENABLE_HTTPS=n
+# Restart if a task holds a processor for this long. Not the default 5 s: heavy use of the web page can take that much
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=30
+CONFIG_ESP_TASK_WDT_PANIC=y

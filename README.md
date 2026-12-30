@@ -79,12 +79,21 @@ A cada 10 s, o monitor serial mostra o estado: `underruns` são os cortes, e `sk
 | A caixa se desconecta ou para de tocar | espere uns 30 s: a placa reconecta sozinha. Se não voltar, abra `http://radio.local/log` antes de reiniciar qualquer coisa: ele mostra os últimos eventos e o motivo da queda |
 | A página não abre | o celular está em outra rede, ou não aceita `radio.local`, ou o IP da placa mudou: veja `ready, address ...` no monitor |
 
+## Testes
+
+```
+tests/run.sh                    # no PC, em segundos: módulos em C e a página
+tests/board.py /dev/ttyUSB0     # com a placa e a caixa ligadas, cerca de 1 minuto e meio
+```
+
+O primeiro precisa do `gcc` e do Chrome, e de o projeto já ter sido compilado uma vez. O segundo precisa do `pyserial` (o ambiente do ESP-IDF já o inclui), **reinicia a placa** e troca de rádio por alguns segundos.
+
 ## Limitações
 
 - Wi-Fi e Bluetooth dividem o mesmo rádio, então travadas longas ainda podem causar cortes.
 - Uma caixa por vez, com o codec SBC.
 - Não há senha: qualquer aparelho da rede pode trocar a rádio.
-- Testado só em ESP32. A configuração para ESP32-S31 vem do exemplo original e não foi testada aqui.
+- Testado só em ESP32. Para o ESP32-S31, o projeto apenas compila.
 
 ## Placas
 

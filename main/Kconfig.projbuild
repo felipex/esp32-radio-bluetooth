@@ -52,7 +52,7 @@ menu "A2DP Example Configuration"
 
     config EXAMPLE_RADIO_BUTTON_GPIO
         int "GPIO of the button that changes the station"
-        range 0 39
+        range 0 SOC_GPIO_IN_RANGE_MAX
         default 0
         help
             The button connects the pin to ground. GPIO 0 is the BOOT button of most boards.

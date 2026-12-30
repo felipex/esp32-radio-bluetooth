@@ -57,6 +57,10 @@ static void start(void *arg)
         s_pcb = udp_new();
         if (s_pcb == NULL || udp_bind(s_pcb, IP4_ADDR_ANY, MDNS_PORT) != ERR_OK) {
             ESP_LOGE(TAG, "no .local name");
+            if (s_pcb != NULL) {
+                udp_remove(s_pcb);
+                s_pcb = NULL;    /* tried again the next time the network connects */
+            }
             return;
         }
         s_pcb->ttl = 255;

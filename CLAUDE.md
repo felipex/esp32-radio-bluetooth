@@ -17,7 +17,16 @@ idf.py menuconfig                # target speaker name and SSP: "A2DP Example Co
 idf.py set-target esp32          # regenerates sdkconfig, discarding local menuconfig changes
 ```
 
-There are no automated tests or lint setup. `sdkconfig.ci.test` only overrides the peer name for Espressif's CI. Checking behaviour requires a board, an A2DP sink and the serial log.
+Tests (there is no lint setup; `sdkconfig.ci.test` only overrides the peer name for Espressif's CI):
+
+```
+tests/run.sh                     # on the PC: C modules (gcc, ASan) and the web page (Chrome, fake board)
+tests/run.sh icy                 # only one: mdns, icy, mp3 or page
+tests/board.py /dev/ttyUSB0      # with the board and the speaker on; restarts the board
+tests/check_private.py           # before every commit: no Wi-Fi or speaker data in what is staged
+```
+
+The connection to the speaker (`main.c`) is only covered by `board.py`. Losing the link, or turning the speaker off and on, must be tried by hand.
 
 ## Configuration
 
@@ -34,7 +43,7 @@ There are no automated tests or lint setup. `sdkconfig.ci.test` only overrides t
 
 The exceptions are:
 - `bt_app_gap_cb` (discovery, pairing) runs directly in the Bluetooth stack's callback context and also writes `s_a2d_state`, so that state is modified from two tasks.
-- `bt_app_a2d_data_cb` is called by the stack to fetch PCM and must not block. It currently generates a 441 Hz test tone (16-bit, 44.1 kHz, stereo, matching the preferred codec configuration); this is where a real audio source plugs in.
+- `bt_app_a2d_data_cb` is called by the stack to fetch PCM and must not block. It calls `audio_source_read()` or, without Wi-Fi configured, generates a 441 Hz test tone (16-bit, 44.1 kHz, stereo, matching the preferred codec configuration).
 
 **State machine (`main.c`)**: `bt_app_av_sm_hdlr` dispatches on `s_a2d_state` and receives both A2DP events and `BT_APP_HEART_BEAT_EVT`, posted by a 1 s timer. `s_wait` counts the heartbeats left until the next action in the current state:
 
@@ -45,11 +54,13 @@ The exceptions are:
 
 `bt_events.c` keeps the latest connection events in RAM, with the disconnection reason, and `GET /log` shows them without the serial port. They are lost on a restart.
 
+The task watchdog restarts the board after 30 s, not the default 5: four clients loading the page non-stop can starve the idle task for more than 5 s. It only notices a task that keeps one core busy, such as the Bluetooth ones, pinned to core 0: a busy loop in the web server, which moves between cores, went unnoticed, and so would a task that waits forever.
+
 A new A2DP event must be handled in every state handler where it can arrive, otherwise it is logged as "unhandled event".
 
 **Audio source**: `audio_source.h` is the interface between `main.c` and `source_radio.c`. The network task is the only writer of a stream buffer and `audio_source_read()`, called from the BTC task, the only reader. RAM is the limiting resource on this board (no PSRAM). Wi-Fi sustains only ~41 kB/s while Bluetooth is streaming. Opening the serial port resets the board. A former mode that played the PC audio over TCP is in the git history, up to commit 3c0264f.
 
-**Web radio (`source_radio.c`, `mp3_stream.c`)**: MP3 is buffered compressed and decoded (Helix, managed component) in the BTC task, whose default 3 KB stack leaves about 2 KB unused. `icy.c` removes the song titles (ICY metadata) from the stream before it is buffered; the text is UTF-8 or Latin-1 depending on the station. It and `mp3_stream.c` have no ESP-IDF dependency and can be tested on the PC, the latter given a portable replacement for Helix's `assembly.h`. Stations are numbered as: those of `stations.h`, up to 10 favorites, and one custom station chosen by address (`radio_play_url()`, saved in NVS; `CONFIG_EXAMPLE_RADIO_URL` is its initial value). Favorites are read from NVS on demand, not cached, to save RAM. Adding or removing one renumbers the stations without interrupting the music, so `radio_task` looks up `s_station` again on every connection, and the page sends `radio_list_version()` with each edit. The button timer and the web server only change `s_station` and then `s_change`; `radio_task` reconnects, and the reader empties the buffer (`s_flush`), because only it may read. Only plain HTTP, MP3 at 44.1 kHz; HTTPS is disabled in `sdkconfig.defaults` for lack of memory. Anything else sets `radio_error()`, whose text (Portuguese) is shown on the page.
+**Web radio (`source_radio.c`, `mp3_stream.c`)**: MP3 is buffered compressed and decoded (Helix, managed component) in the BTC task, whose default 3 KB stack leaves about 2 KB unused. `icy.c` removes the song titles (ICY metadata) from the stream before it is buffered; the text is UTF-8 or Latin-1 depending on the station. It and `mp3_stream.c` have no ESP-IDF dependency and are tested on the PC, the latter with a portable replacement for Helix's `assembly.h`. Stations are numbered as: those of `stations.h`, up to 10 favorites, and one custom station chosen by address (`radio_play_url()`, saved in NVS; `CONFIG_EXAMPLE_RADIO_URL` is its initial value). Favorites are read from NVS on demand, not cached, to save RAM. Adding or removing one renumbers the stations without interrupting the music, so `radio_task` looks up `s_station` again on every connection, and the page sends `radio_list_version()` with each edit. The button timer and the web server only change `s_station` and then `s_change`; `radio_task` reconnects, and the reader empties the buffer (`s_flush`), because only it may read. Only plain HTTP, MP3 at 44.1 kHz; HTTPS is disabled in `sdkconfig.defaults` for lack of memory. Anything else sets `radio_error()`, whose text (Portuguese) is shown on the page.
 
 **Mute (`source_radio.c`)**: only zeroes the PCM; the station goes on. It survives a restart in RTC memory, because `attempt_failed()` restarts the board by itself. There is no pause because the buffer holds only ~1 s of music, and a sleep timer was tried and dropped at the user's request.
 
@@ -57,7 +68,7 @@ A new A2DP event must be handled in every state handler where it can arrive, oth
 
 **Memory**: the Bluetooth stack allocates 4 KB blocks for the audio and silently drops audio when there is none, which `underruns` does not count: after any change, load the page from two clients while playing and look for `malloc failed` in the serial log, besides the free heap and largest block in the `RADIO: received` line. `wait_for_memory()` in `web.c` holds the page back for this reason, and the Wi-Fi and TCP buffers in `sdkconfig.defaults` are small. Two clients in normal use are fine; four loading the page non-stop still cause drops.
 
-**Name on the network (`local_name.c`, `mdns_answer.c`)**: a minimal mDNS responder for `http://<CONFIG_EXAMPLE_HOSTNAME>.local`, running in lwIP callbacks. The `espressif/mdns` component was tried and took ~8 KB of RAM. It does not detect name conflicts. `mdns_answer.c` has no ESP-IDF dependency and can be tested on the PC.
+**Name on the network (`local_name.c`, `mdns_answer.c`)**: a minimal mDNS responder for `http://<CONFIG_EXAMPLE_HOSTNAME>.local`, running in lwIP callbacks. The `espressif/mdns` component was tried and took ~8 KB of RAM. It does not detect name conflicts. `mdns_answer.c` has no ESP-IDF dependency and is tested on the PC.
 
 **Codec negotiation**: when the sink reports its capabilities, `bt_app_a2d_set_pref_mcc` requests a preferred SBC configuration, provided the sink supports it. This project requests joint stereo with max bitpool 40 (53 is the usual high-quality value). Mono with bitpool 35 was used before and needs less radio time, which Wi-Fi and Bluetooth share.
 
