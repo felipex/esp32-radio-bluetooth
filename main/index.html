@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rádio</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f4f1ea;--fg:#23201b;--dim:#6b6459;--line:#d9d2c4;--on:#a8361c;--onfg:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1916;--fg:#efe9dd;--dim:#a49b8c;--line:#37322b;--on:#e2694b;--onfg:#1b1916}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.35 system-ui,sans-serif}
+main{max-width:32rem;margin:auto;padding:1.5rem 16px 3rem}
+header{min-height:5.5rem}
+#state{margin:0;color:var(--dim);font-size:.95rem}
+h1{margin:.2rem 0 0;font-size:1.75rem;line-height:1.15;text-wrap:balance}
+ul{list-style:none;margin:1rem 0 0;padding:0;border-top:1px solid var(--line)}
+li{border-bottom:1px solid var(--line)}
+button{width:100%;min-height:3.4rem;padding:.6rem .75rem;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+button small{display:block;color:var(--dim)}
+button[aria-pressed=true]{background:var(--on);color:var(--onfg);font-weight:600}
+button[aria-pressed=true] small{color:inherit;font-weight:400}
+button:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<header aria-live="polite"><p id="state">Carregando…</p><h1 id="name"></h1></header>
+<ul id="list"></ul>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const STATES=['A caixa Bluetooth não está conectada','Conectando à rádio…','Tocando agora']
+let names=[],busy=false
+const split=n=>{const m=n.match(/^(.*?)\s*\((.*)\)$/);return m?[m[1],m[2]]:[n,'']}
+async function call(url,opt){
+  const r=await fetch(url,{...opt,signal:AbortSignal.timeout(6000)})
+  if(!r.ok)throw Error(r.status)
+  return r
+}
+function show(s){
+  $('state').textContent=STATES[s.state]
+  $('name').textContent=split(names[s.station]||'')[0]
+  document.querySelectorAll('#list button').forEach((b,i)=>b.setAttribute('aria-pressed',i===s.station))
+}
+const lost=()=>{$('state').textContent='Sem resposta da placa. Tentando de novo…'}
+async function select(i){
+  busy=true
+  show({station:i,state:1})
+  try{await call('/select?station='+i,{method:'POST'})}catch{lost()}
+  busy=false
+}
+async function refresh(){
+  if(!document.hidden&&!busy)try{
+    if(!names.length){
+      names=(await(await call('/stations')).text()).trim().split('\n')
+      $('list').replaceChildren(...names.map((n,i)=>{
+        const li=document.createElement('li'),b=document.createElement('button'),[t,d]=split(n)
+        b.append(t)
+        if(d){const s=document.createElement('small');s.textContent=d;b.append(s)}
+        b.onclick=()=>select(i)
+        li.append(b)
+        return li
+      }))
+    }
+    const s=await(await call('/status')).json()
+    if(!busy)show(s)
+  }catch{if(!busy)lost()}
+  setTimeout(refresh,3000)
+}
+refresh()
+</script>
+</body>
+</html>

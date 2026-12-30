@@ -3,7 +3,7 @@
  *
  * radio_task is the only writer of the stream buffer and audio_source_read(), in the Bluetooth BTC task,
  * the only reader. MP3 is decoded in that task, one frame at a time, which avoids a second (PCM) buffer.
- * The button timer only changes s_station; radio_task then reconnects, and the reader empties the buffer.
+ * The button and the web page only change s_station; radio_task then reconnects, and the reader empties the buffer.
  * Radio servers send faster than real time when they are behind, so the buffer stays full.
  */
 #include <inttypes.h>
@@ -20,11 +20,13 @@
 #include "audio_source.h"
 #include "mp3_stream.h"
 #include "nvs.h"
+#include "radio.h"
 #include "stations.h"
+#include "web.h"
 
 #define TAG                  "RADIO"
-#define BUFFER_BYTES         (28 * 1024)    /* ~1.8 s at 128 kbps */
-#define PREBUFFER_BYTES      (24 * 1024)    /* collected before playback (re)starts */
+#define BUFFER_BYTES         (18 * 1024)    /* with the ~11 KB that wait in the TCP window, ~1.8 s at 128 kbps */
+#define PREBUFFER_BYTES      (15 * 1024)    /* collected before playback (re)starts */
 #define PLAYER_IDLE_MS       (2000)         /* no reads for this long: the speaker is not playing */
 #define RETRY_MS             (3000)
 #define STATS_INTERVAL_MS    (10000)
@@ -36,11 +38,13 @@
 #define NVS_KEY              "station"
 
 static StreamBufferHandle_t s_buffer;
-static volatile int s_station;
-static volatile TickType_t s_last_press;
+static volatile int s_station;              /* the chosen one */
+static volatile int s_open_station = -1;    /* the one being received */
+static volatile TickType_t s_last_change;
 static volatile bool s_flush;               /* set by radio_task, cleared by the reader once the buffer is empty */
 static volatile TickType_t s_last_read;
 static volatile bool s_has_read;
+static volatile bool s_playing;
 static volatile uint32_t s_underruns;
 static volatile uint32_t s_skipped;
 static volatile uint32_t s_unsupported;
@@ -55,7 +59,6 @@ static size_t pull(uint8_t *data, size_t len)
 /* returns the number of stereo samples decoded, 0 if there is nothing to play now */
 static size_t next_frame(int16_t *pcm)
 {
-    static bool s_playing = false;
     size_t samples;
 
     if (s_flush) {
@@ -131,10 +134,40 @@ static bool player_active(void)
     return s_has_read && xTaskGetTickCount() - s_last_read < pdMS_TO_TICKS(PLAYER_IDLE_MS);
 }
 
-static int station_count(void)
+int radio_station_count(void)
 {
     int count = sizeof(s_stations) / sizeof(s_stations[0]);
     return CONFIG_EXAMPLE_RADIO_URL[0] != '\0' ? count : count - 1;
+}
+
+const char *radio_station_name(int station)
+{
+    return s_stations[station].name;
+}
+
+int radio_station(void)
+{
+    return s_station;
+}
+
+radio_state_t radio_state(void)
+{
+    if (!player_active()) {
+        return RADIO_NO_SPEAKER;
+    }
+    return s_playing && !s_flush && s_open_station == s_station ? RADIO_PLAYING : RADIO_CONNECTING;
+}
+
+bool radio_select(int station)
+{
+    if (station < 0 || station >= radio_station_count()) {
+        return false;
+    }
+    if (station != s_station) {
+        s_last_change = xTaskGetTickCount();
+        s_station = station;
+    }
+    return true;
 }
 
 static void button_poll(TimerHandle_t tmr)
@@ -146,8 +179,7 @@ static void button_poll(TimerHandle_t tmr)
     /* two equal readings in a row, to ignore contact bounce */
     if (down && s_was_down && !s_handled) {
         s_handled = true;
-        s_last_press = xTaskGetTickCount();
-        s_station = (s_station + 1) % station_count();
+        radio_select((s_station + 1) % radio_station_count());
         ESP_LOGI(TAG, "button: %s", s_stations[s_station].name);
     } else if (!down && !s_was_down) {
         s_handled = false;
@@ -164,7 +196,7 @@ static void load_station(void)
         nvs_get_u8(nvs, NVS_KEY, &saved);
         nvs_close(nvs);
     }
-    s_station = saved < station_count() ? saved : 0;
+    s_station = saved < radio_station_count() ? saved : 0;
 }
 
 static void save_station(int station)
@@ -240,6 +272,7 @@ static void play_station(int station)
             ESP_LOGI(TAG, "receiving");
             s_unsupported = 0;
             save_station(station);
+            s_open_station = station;
             receive(http, station);
         } else {
             ESP_LOGE(TAG, "the server answered %d", status);
@@ -260,9 +293,9 @@ static void radio_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(100));
         }
         if (s_station != station) {
-            /* silence the old station at once, then wait until the user stops pressing the button */
+            /* silence the old station at once, then wait until the user stops changing it */
             s_flush = true;
-            while ((s_flush && player_active()) || xTaskGetTickCount() - s_last_press < pdMS_TO_TICKS(BUTTON_SETTLE_MS)) {
+            while ((s_flush && player_active()) || xTaskGetTickCount() - s_last_change < pdMS_TO_TICKS(BUTTON_SETTLE_MS)) {
                 vTaskDelay(pdMS_TO_TICKS(20));
             }
             station = s_station;
@@ -294,4 +327,5 @@ void audio_source_start(void)
         xTimerStart(tmr, 0);
     }
     xTaskCreate(radio_task, "radio", 4096, NULL, 5, NULL);
+    web_start();
 }

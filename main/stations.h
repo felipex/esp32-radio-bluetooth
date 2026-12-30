@@ -1,4 +1,5 @@
-/* Stations selected with the button, in this order. Addresses must be http://, MP3 and 44.1 kHz. */
+/* Stations, in the order of the button. The page shows the text in parentheses as a description.
+ * Addresses must be http://, MP3 and 44.1 kHz. */
 #pragma once
 
 typedef struct {
@@ -18,9 +19,9 @@ static const station_t s_stations[] = {
     {"Indie Pop Rocks",                    SOMAFM("indiepop")},
     {"Metal Detector",                     SOMAFM("metal")},
     {"Sonic Universe (jazz)",              SOMAFM("sonicuniverse")},
-    {"Lush (vocal, eletronica)",           SOMAFM("lush")},
+    {"Lush (vocal, eletrônica)",           SOMAFM("lush")},
     {"Drone Zone (ambiente espacial)",     SOMAFM("dronezone")},
     {"Boot Liquor (country)",              SOMAFM("bootliquor")},
     /* last, and only if set in menuconfig */
-    {"Radio do menuconfig",                CONFIG_EXAMPLE_RADIO_URL},
+    {"Rádio do menuconfig",                CONFIG_EXAMPLE_RADIO_URL},
 };

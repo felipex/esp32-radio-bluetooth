@@ -44,7 +44,12 @@ A senha do Wi-Fi fica em texto puro no `sdkconfig` e no firmware compilado (`bui
 
 ## Modo rádio web
 
-A música começa sozinha alguns segundos depois que a caixa conecta. **O botão BOOT passa para a próxima rádio**; vários toques seguidos pulam várias. A placa volta na última rádio que tocou.
+A música começa sozinha alguns segundos depois que a caixa conecta. Há duas formas de trocar de rádio:
+
+- **Pelo celular:** abra `http://IP_DA_PLACA` no navegador, na mesma rede Wi-Fi, e toque na rádio. O IP aparece no monitor (`ready, address ...`); vale a pena reservá-lo no roteador.
+- **Pelo botão BOOT:** cada toque passa para a próxima; vários toques seguidos pulam várias.
+
+A placa volta na última rádio que tocou.
 
 - Não segure o BOOT ao ligar: a placa entra em modo de gravação e não toca.
 - A lista de rádios fica em `main/stations.h`; depois de editar, grave de novo.
@@ -97,7 +102,7 @@ Prefira essas linhas ao monitor serial durante o uso: abrir a porta serial pode 
 - No modo PC, atraso de cerca de 1,5 s, mais o da caixa. Serve para música, não para vídeo.
 - Wi-Fi e Bluetooth dividem o mesmo rádio, então travadas longas ainda podem causar cortes.
 - Uma caixa por vez, com o codec SBC.
-- A porta de áudio do modo PC não tem senha: qualquer aparelho da rede pode enviar som.
+- Não há senha: qualquer aparelho da rede pode trocar a rádio ou, no modo PC, enviar som.
 - Testado só em ESP32. A configuração para ESP32-S31 vem do exemplo original e não foi testada aqui.
 
 ## Próximos passos: Spotify
