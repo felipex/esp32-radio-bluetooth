@@ -32,7 +32,7 @@ Se o `idf.py` não for encontrado, ative antes o ambiente do ESP-IDF. No menu, a
 | Extra web radio address | rádio adicional, no fim da lista (opcional); a escolhida pela busca a substitui |
 | GPIO of the button | botão que troca de rádio (padrão 0, o BOOT) |
 
-O `sdkconfig.defaults` já vem com o nome e o MAC de uma caixa específica: troque pelos da sua. Para descobri-los, deixe o MAC vazio e veja no monitor as linhas `Nearby device: MAC ..., name "..."`.
+Informe a sua caixa pelo MAC ou pelo nome exato. Para descobri-los, deixe o MAC vazio e veja no monitor as linhas `Nearby device: MAC ..., name "..."`.
 
 A senha do Wi-Fi fica em texto puro no `sdkconfig` e no firmware compilado (`build/`). Os dois estão no `.gitignore`; não os publique.
 

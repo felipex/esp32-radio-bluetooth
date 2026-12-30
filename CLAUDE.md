@@ -26,7 +26,7 @@ There are no automated tests or lint setup. `sdkconfig.ci.test` only overrides t
 - `CONFIG_EXAMPLE_PEER_DEVICE_ADDR`, when set, skips discovery: the app starts in UNCONNECTED and connects to that MAC about 1 s later. The name is then unused.
 - `CMakeLists.txt` sets `MINIMAL_BUILD`, so a newly used ESP-IDF component must be added to `PRIV_REQUIRES` in `main/CMakeLists.txt`.
 
-- `CONFIG_EXAMPLE_WIFI_SSID` empty means no Wi-Fi: the app plays the test tone. The Wi-Fi password lives only in `sdkconfig` as plain text; do not copy it to `sdkconfig.defaults` or print it.
+- `CONFIG_EXAMPLE_WIFI_SSID` empty means no Wi-Fi: the app plays the test tone. The Wi-Fi password lives only in `sdkconfig` as plain text; do not copy it to `sdkconfig.defaults` or print it. The repository is public: the speaker name and MAC also stay only in `sdkconfig`.
 
 ## Architecture
 
