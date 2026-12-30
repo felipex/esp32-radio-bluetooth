@@ -1,90 +1,86 @@
-| Supported Targets | ESP32 | ESP32-S31 |
-| ----------------- | ----- | --------- |
+# Som do PC na caixa Bluetooth, via ESP32
 
-A2DP-SOURCE EXAMPLE
-========================
+O ESP32 recebe pelo Wi-Fi o áudio que está tocando no PC e o envia, em estéreo, para uma caixa ou fone Bluetooth (A2DP).
 
-Example of A2DP audio source role
+```
+PC (send_audio.py)  --Wi-Fi/TCP, ADPCM-->  ESP32  --Bluetooth A2DP, SBC-->  caixa
+```
 
-This is the example of using Advanced Audio Distribution Profile (A2DP) APIs to transmit audio stream. Application can take advantage of this example to implement portable audio players or microphones to transmit audio stream to A2DP sink devices.
+Baseado no exemplo `a2dp_source` da Espressif.
 
-## How to use this example
+## O que é preciso
 
-### Hardware Required
+- Placa com o **ESP32 original** (WROOM-32, WROVER, PICO-D4), com 2 MB de flash ou mais. ESP32-S2, S3, C3, C6 e H2 não servem, porque não têm Bluetooth Clássico.
+- Rede Wi-Fi de **2,4 GHz**, com o PC na mesma rede.
+- ESP-IDF 6.1.
+- PC com Linux, Python 3 e `parec` (PulseAudio, ou PipeWire com compatibilidade PulseAudio).
 
-This example is able to run on any commonly available ESP32 and ESP32-S31 development board, and is supposed to connect to [A2DP sink example](../a2dp_sink_stream) in ESP-IDF.
-
-### Configure the project
+## Configurar e gravar
 
 ```
 idf.py menuconfig
+idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
-* Enable Classic Bluetooth and A2DP under Component config --> Bluetooth --> Bluedroid Enable
+Se o `idf.py` não for encontrado, ative antes o ambiente do ESP-IDF. No menu, abra **A2DP Example Configuration**:
 
-### Build and Flash
+| Opção | Uso |
+|---|---|
+| Target Device MAC address | MAC da caixa; a placa conecta direto nela |
+| Target Device Name | nome da caixa, usado só se o MAC estiver vazio |
+| Wi-Fi network name / password | sua rede; com o nome vazio, a placa toca um tom de teste |
+| TCP port that receives audio | porta do áudio (padrão 5000) |
 
-Build the project and flash it to the board, then run monitor tool to view serial output.
+O `sdkconfig.defaults` já vem com o nome e o MAC de uma caixa específica: troque pelos da sua. Para descobri-los, deixe o MAC vazio e veja no monitor as linhas `Nearby device: MAC ..., name "..."`.
 
-```
-idf.py -p PORT flash monitor
-```
+A senha do Wi-Fi fica em texto puro no `sdkconfig` e no firmware compilado (`build/`). Os dois estão no `.gitignore`; não os publique.
 
-(Replace PORT with the name of the serial port to use.)
+## Usar
 
-(To exit the serial monitor, type ``Ctrl-]``.)
-
-See the Getting Started Guide for full steps to configure and use ESP-IDF to build projects.
-
-## Example Output
-
-For the first step, this example performs device discovery to search for a target device (A2DP sink) whose device name is "ESP_SPEAKER" and whose "Rendering" bit of its Service Class field is set in its Class of Device (COD). If a candidate target is found, the local device will initiate connection with it.
-
-After connection with A2DP sink is established, the example performs the following running loop 1-2-3-4-1:
-1. audio transmission starts and lasts for a while
-2. audio transmission stops
-3. disconnect with target device
-4. reconnect to target device
-
-The example implements an event loop triggered by a periodic "heart beat" timer and events from Bluetooth protocol stack callback functions.
-
-After the local device discovers the target device and initiates connection, there will be logging message like this:
+1. Ligue a placa e a caixa. Se a caixa não conectar em uns 20 s, coloque-a em modo de pareamento.
+2. Veja o IP da placa no monitor (`ready, send audio to ...`). Vale a pena reservá-lo no roteador.
+3. Com a música tocando no PC, rode:
 
 ```
-I (4090) BT_AV: Found a target device, address xx:xx:xx:xx:xx:xx, name ESP_SPEAKER
-I (4090) BT_AV: Cancel device discovery ...
-I (4100) BT_AV: Device discovery stopped.
-I (4100) BT_AV: a2dp connecting to peer: ESP_SPEAKER
+tools/send_audio.py IP_DA_PLACA
 ```
 
-If connection is set up successfully, there will be such message:
+`Ctrl-C` encerra. É enviado tudo o que sai na saída de som padrão do PC, inclusive notificações.
+
+`tools/send_audio.py IP_DA_PLACA --tone` envia um tom que alterna entre esquerda e direita, útil para testar sem música.
+
+## Estatísticas
+
+A cada 10 s, o `send_audio.py` mostra uma linha enviada pela placa:
 
 ```
-I (5100) BT_AV: a2dp connected
+ESP32: received 7623 KB, buffer 99%, underruns 0, dropped 485 KB, free heap 38560 (min 30852)
 ```
 
-Starting of audio transmission has the following notification message:
+| Campo | Significado |
+|---|---|
+| `buffer` | reserva de áudio na placa; o normal é perto de 90% ou mais |
+| `underruns` | cortes por falta de áudio desde o início do envio |
+| `dropped` | áudio descartado; sobe enquanto a caixa não está tocando |
+| `free heap` | memória livre agora e a menor desde que a placa ligou, em bytes |
 
-```
-I (10880) BT_AV: a2dp media ready checking ...
-...
-I (10880) BT_AV: a2dp media ready, starting ...
-...
-I (11400) BT_AV: a2dp media start successfully.
-```
+Prefira essas linhas ao monitor serial durante o uso: abrir a porta serial pode reiniciar a placa.
 
-Stop of audio transmission, and disconnection with remote device generate the following notification message:
+## Problemas comuns
 
-```
-I (110880) BT_AV: a2dp media stopping...
-...
-I (110920) BT_AV: a2dp media stopped successfully, disconnecting...
-...
-I (111040) BT_AV: a2dp disconnected
-```
+| Sintoma | O que fazer |
+|---|---|
+| Log com `error: 0x4` ao conectar | a caixa não respondeu: ligue-a em modo de pareamento e desconecte-a do celular e do PC |
+| `skipped ...` com a música tocando, ou `underruns` subindo | Wi-Fi lento ou com interferência: aproxime a placa do roteador e da caixa |
+| `unknown audio format` no monitor | o `send_audio.py` em execução é de outra versão: feche e rode de novo |
+| `timed out` ou `No route to host` | o IP da placa mudou, ou já há outro envio ativo (só um por vez) |
 
-## Troubleshooting
-* At the current stage, the supported audio codecs are SBC and AAC. If the internal A2DP codec is used, only SBC is supported; if the external A2DP codec is used, both SBC and AAC are supported, which can be achieved by registering Stream Endpoints (SEPs). Additionally, both internal and external codec options can be reconfigured via API calls.
-* The raw PCM media stream in the example is generated by a sequence of random number, so the sound played on the sink side will be piercing noise.
-* As a usage limitation, A2DP source can support at most one connection with remote A2DP sink devices. Also, A2DP source cannot be used together with A2DP sink at the same time, but can be used with other profiles such as SPP and HFP.
-* Usually, the `ACL_CONN_NUM` is set to `2` but not `1` as one is used for a2dp connection and the other is used for avrcp connection.
+## Limitações
+
+- Atraso de cerca de 1,5 s, mais o da caixa. Serve para música, não para vídeo.
+- Wi-Fi e Bluetooth dividem o mesmo rádio, então travadas longas ainda podem causar cortes.
+- Uma caixa por vez, com o codec SBC.
+- A porta de áudio não tem senha: qualquer aparelho da rede pode enviar som.
+- Testado só em ESP32. A configuração para ESP32-S31 vem do exemplo original e não foi testada aqui.
+
+Detalhes de arquitetura e das escolhas de configuração estão no [CLAUDE.md](CLAUDE.md).

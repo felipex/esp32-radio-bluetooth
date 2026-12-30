@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-ESP-IDF example (Bluedroid, Classic Bluetooth) in which the ESP32 acts as an A2DP **source**: it discovers a speaker by name, connects and streams PCM audio, which the stack encodes as SBC. It is derived from Espressif's `a2dp_source` example. Supported targets are ESP32 and ESP32-S31; the current `sdkconfig` is for `esp32`, generated with ESP-IDF 6.1.0.
+ESP-IDF project (Bluedroid, Classic Bluetooth) that plays the PC's audio on a Bluetooth speaker: `tools/send_audio.py` streams it over Wi-Fi to the ESP32, which acts as an A2DP **source**. It connects to the speaker by configured MAC or, if that is empty, by name. Derived from Espressif's `a2dp_source` example. Developed and tested on ESP32 with ESP-IDF 6.1.0; the ESP32-S31 defaults come from the example and are untested here.
 
 ## Commands
 
@@ -40,7 +40,7 @@ The exceptions are:
 
 - DISCOVERING → DISCOVERED → CONNECTING happens in the GAP callback. A device is accepted only if its Class of Device has the Rendering bit **and** its EIR name matches. Discovery restarts until one is found.
 - CONNECTING falls back to UNCONNECTED after 2 heartbeats; UNCONNECTED reconnects to the saved address on the next heartbeat, without rediscovering.
-- CONNECTED has a sub-state, `s_media_state` (IDLE → STARTING → STARTED), handled in `bt_app_av_media_proc`. Streaming is continuous; if the sink suspends it, the next heartbeat restarts it. The upstream demo cycle (suspend, disconnect and reconnect after ~100 s), still described in the README, was removed.
+- CONNECTED has a sub-state, `s_media_state` (IDLE → STARTING → STARTED), handled in `bt_app_av_media_proc`. Streaming is continuous; if the sink suspends it, the next heartbeat restarts it. The upstream demo cycle (suspend, disconnect and reconnect after ~100 s) was removed.
 
 A new A2DP event must be handled in every state handler where it can arrive, otherwise it is logged as "unhandled event".
 
@@ -50,7 +50,7 @@ A new A2DP event must be handled in every state handler where it can arrive, oth
 
 **AVRCP**: only the controller role is used. Volume changes reported by the sink are only logged in `bt_av_notify_evt_handler`; the upstream demo behaviour of raising the volume by 5 each time was removed.
 
-## Limitations (from the README)
+## Limitations (from the upstream example)
 
 - At most one A2DP sink connection at a time, and source and sink roles cannot be used together. Coexistence with SPP/HFP is possible.
 - The internal codec supports only SBC; AAC requires an external codec with registered Stream Endpoints.
