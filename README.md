@@ -83,4 +83,32 @@ Prefira essas linhas ao monitor serial durante o uso: abrir a porta serial pode 
 - A porta de áudio não tem senha: qualquer aparelho da rede pode enviar som.
 - Testado só em ESP32. A configuração para ESP32-S31 vem do exemplo original e não foi testada aqui.
 
+## Próximos passos: Spotify e rádio web sem o PC
+
+> Planejado, ainda não implementado. Levantamento de dezembro de 2026; confira preços e compatibilidade antes de comprar.
+
+O objetivo é a placa buscar a música direto da internet e tocá-la na caixa Bluetooth:
+
+- **Rádio web:** a placa abre o endereço da rádio e decodifica o áudio. Uma versão simples (MP3 por HTTP) talvez caiba na placa atual.
+- **Spotify:** a placa aparece no app como um aparelho Spotify Connect. Exige conta Premium e uma placa com PSRAM, que a WROOM-32 não tem. A biblioteca [cspot](https://github.com/GluxKind/cspot) faz isso, mas não é oficial: pode parar de funcionar se o Spotify mudar algo, e convém verificar os termos de uso.
+
+O [squeezelite-esp32](https://github.com/sle118/squeezelite-esp32) é um firmware pronto com Spotify (via cspot) e saída para caixa Bluetooth. Exige 4 MB de flash e 4 MB de PSRAM, e serve de referência ou alternativa.
+
+### Escolha da placa
+
+Recomendada: **ESP32-WROVER-E, de preferência com porta de rede**. Com o áudio chegando pelo cabo, o rádio fica só para o Bluetooth, e a PSRAM permite um buffer muito maior.
+
+| Placa | Prós | Contras |
+|---|---|---|
+| WROVER-E com rede ([Olimex ESP32-POE-WROVER](https://olimex.com/Products/IoT/ESP32/ESP32-POE), [LilyGO T-Internet-POE](https://www.cnx-software.com/2020/06/10/ttgo-t-internet-poe-board-provides-ethernet-poe-wifi-bluetooth/)) | a mais estável para caixa Bluetooth | mais cara; precisa de cabo |
+| WROVER-E comum (DevKit) | simples e barata | Wi-Fi e Bluetooth dividem o rádio |
+| [ESP32-S31](https://www.cnx-software.com/2026/05/22/esp32-s31-development-boards-iot-smart-audio-and-hmi-applications/) | mais nova e potente, com Bluetooth Clássico e Wi-Fi 6 | sem confirmação de que o cspot rode nela |
+| ESP32-S3 com PSRAM | rápida e fácil de achar | sem Bluetooth Clássico: só toca com DAC e caixa com fio |
+
+Ao comprar, confira:
+
+- se o anúncio diz **WROVER** e PSRAM, porque placas parecidas vêm com WROOM, sem PSRAM;
+- a flash: 4 MB é o mínimo e fica apertado com Spotify e rádio juntos; prefira 8 ou 16 MB;
+- a PSRAM: o ESP32 original só acessa 4 MB diretamente, mesmo em módulos de 8 MB.
+
 Detalhes de arquitetura e das escolhas de configuração estão no [CLAUDE.md](CLAUDE.md).
