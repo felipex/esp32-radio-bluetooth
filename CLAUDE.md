@@ -17,7 +17,7 @@ idf.py menuconfig                # target speaker name and SSP: "Web Radio"
 idf.py set-target esp32          # regenerates sdkconfig, discarding local menuconfig changes
 ```
 
-Tests (there is no lint setup; `sdkconfig.ci.test` only overrides the peer name for Espressif's CI):
+Tests (there is no lint setup):
 
 ```
 tests/run.sh                     # on the PC: C modules (gcc, ASan) and the web page (Chrome, fake board)
