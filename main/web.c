@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "bt_events.h"
 #include "radio.h"
+#include "speaker.h"
 #include "web.h"
 
 #define TAG    "WEB"
@@ -25,16 +26,16 @@ static bool from_our_page(httpd_req_t *req)
     return httpd_req_get_hdr_value_len(req, "X-Radio") > 0;
 }
 
-/* builtin and favorites are the number of stations of each kind; list changes when the numbering does */
+/* volume is 0 to 100, or -1 if unknown; builtin and favorites are the number of stations of each kind; list changes when the numbering does */
 static esp_err_t send_status(httpd_req_t *req)
 {
     char name[RADIO_NAME_BYTES];
-    char json[RADIO_NAME_BYTES + 220];
+    char json[RADIO_NAME_BYTES + 240];
     int station = radio_station();
 
     radio_station_name(station, name);
-    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"name\":\"%s\",\"error\":\"%s\"}",
-             station, radio_state(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), name, radio_error());
+    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"error\":\"%s\"}",
+             station, radio_state(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), speaker_volume(), name, radio_error());
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
@@ -79,6 +80,16 @@ static esp_err_t post_select(httpd_req_t *req)
         return send_status(req);
     }
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid station");
+}
+
+static esp_err_t post_volume(httpd_req_t *req)
+{
+    long percent;
+
+    if (from_our_page(req) && query_number(req, "percent", &percent) && speaker_set_volume(percent)) {
+        return httpd_resp_send(req, NULL, 0);
+    }
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid volume or no speaker");
 }
 
 /* user_ctx is radio_favorite_add or radio_favorite_remove */
@@ -144,6 +155,7 @@ void web_start(void)
         {.uri = "/status",   .method = HTTP_GET,  .handler = send_status},
         {.uri = "/log",      .method = HTTP_GET,  .handler = get_log},
         {.uri = "/select",   .method = HTTP_POST, .handler = post_select},
+        {.uri = "/volume",   .method = HTTP_POST, .handler = post_volume},
         {.uri = "/play",     .method = HTTP_POST, .handler = post_play},
         {.uri = "/favorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = radio_favorite_add},
         {.uri = "/unfavorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = radio_favorite_remove},

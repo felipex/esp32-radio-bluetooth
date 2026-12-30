@@ -44,6 +44,8 @@ A música começa sozinha alguns segundos depois que a caixa conecta. Há duas f
 
 A placa volta na última rádio que tocou.
 
+A página também ajusta o **volume da caixa** e acompanha os botões dela. O controle só aparece com a caixa conectada, e se ela aceitar esse comando.
+
 ### Buscar outras rádios
 
 A página também busca rádios do mundo todo, por nome ou estilo, no [Radio Browser](https://www.radio-browser.info), um catálogo comunitário e gratuito. Dá para limitar a busca ao Brasil.

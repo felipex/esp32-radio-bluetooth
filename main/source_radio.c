@@ -43,7 +43,7 @@
 #define NVS_KEY_URL          "url"
 #define NVS_KEY_NAME         "name"
 #define DECODE_TIMEOUT_MS    (8000)         /* nothing decoded for this long: it is not MP3 */
-#define RETRY_FAILED_MS      (30000)        /* for errors that will hardly go away */
+#define RETRY_FAILED_MS      (30000)        /* for errors that will hardly go away, unlike a missing answer */
 #define MAX_REDIRECTS        (4)
 #define BUILTIN_STATIONS     ((int)(sizeof(s_stations) / sizeof(s_stations[0])))
 
@@ -59,6 +59,7 @@ static volatile uint32_t s_favorites;       /* bit mask of the slots in use */
 static volatile uint32_t s_list_version;
 static custom_station_t s_custom;           /* chosen by address; none if the url is empty */
 static const char *volatile s_error = "";
+static const char NO_ANSWER[] = "A rádio não respondeu";
 
 static StreamBufferHandle_t s_buffer;
 static volatile int s_station;              /* the chosen one */
@@ -579,7 +580,7 @@ static void play_station(uint32_t change)
         s_error = "Esta rádio exige https, que a placa não suporta";
     } else {
         ESP_LOGW(TAG, "status %d", status);
-        s_error = status < 0 ? "A rádio não respondeu" : "A rádio recusou a conexão";
+        s_error = status < 0 ? NO_ANSWER : "A rádio recusou a conexão";
     }
     esp_http_client_cleanup(http);
 }
@@ -602,7 +603,7 @@ static void radio_task(void *arg)
             change = s_change;
         }
         play_station(change);
-        int retry_ms = s_error[0] != '\0' ? RETRY_FAILED_MS : RETRY_MS;
+        int retry_ms = s_error[0] != '\0' && s_error != NO_ANSWER ? RETRY_FAILED_MS : RETRY_MS;
         for (int waited = 0; waited < retry_ms && s_change == change; waited += 100) {
             vTaskDelay(pdMS_TO_TICKS(100));
         }

@@ -55,7 +55,7 @@ A new A2DP event must be handled in every state handler where it can arrive, oth
 
 **Codec negotiation**: when the sink reports its capabilities, `bt_app_a2d_set_pref_mcc` requests a preferred SBC configuration, provided the sink supports it. This project requests joint stereo with max bitpool 40 (53 is the usual high-quality value). Mono with bitpool 35 was used before and needs less radio time, which Wi-Fi and Bluetooth share.
 
-**AVRCP**: only the controller role is used. Volume changes reported by the sink are only logged in `bt_av_notify_evt_handler`; the upstream demo behaviour of raising the volume by 5 each time was removed.
+**AVRCP**: only the controller role is used. The volume reported by the sink is kept in `s_volume` (-1 if unknown), and `speaker.h` lets the web page read and set it. The board never changes the volume by itself; the upstream demo behaviour of raising it by 5 each time was removed.
 
 ## Limitations (from the upstream example)
 

@@ -14,6 +14,10 @@ main{max-width:32rem;margin:auto;padding:1.5rem 16px 3rem}
 header{min-height:5.5rem}
 #state{margin:0;color:var(--dim);font-size:.95rem}
 h1{margin:.2rem 0 0;font-size:1.75rem;line-height:1.15;text-wrap:balance}
+#volume{display:flex;align-items:center;gap:.75rem;margin-top:.75rem}
+#volume[hidden]{display:none}
+#volume output{min-width:3.2rem;text-align:right;font-variant-numeric:tabular-nums}
+#volume input{flex:1;min-height:3rem;padding:0;border:0;accent-color:var(--on)}
 form{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
 input,select{min-height:3rem;padding:0 .75rem;border:1px solid var(--dim);border-radius:4px;background:none;color:inherit;font:inherit}
 option{color:#23201b;background:#fff}
@@ -37,6 +41,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 <body>
 <main>
 <header aria-live="polite"><p id="state">Carregando…</p><h1 id="name"></h1></header>
+<label id="volume" hidden>Volume <input id="level" type="range" min="0" max="100"><output id="percent"></output></label>
 <h2>Minhas rádios</h2>
 <ul id="list"></ul>
 <h2 id="find">Buscar outra rádio</h2>
@@ -52,7 +57,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 const $=id=>document.getElementById(id)
 const STATES=['A caixa Bluetooth não está conectada','Conectando à rádio…','Tocando agora','Não foi possível tocar']
 const CATALOG=['http://de1.api.radio-browser.info','http://fi1.api.radio-browser.info','http://all.api.radio-browser.info']
-let list=-1,busy=false
+let list=-1,busy=false,wanted=null,sending=false,touched=0
 const split=n=>{const m=n.match(/^(.*?)\s*\((.*)\)$/);return m&&m[1]?[m[1],m[2]]:[n,'']}
 async function call(url,opt){
   const r=await fetch(url,{...opt,signal:AbortSignal.timeout(8000)})
@@ -71,7 +76,32 @@ function item(title,detail,onclick){
 function show(s){
   $('state').textContent=s.error?s.error:STATES[s.state]
   $('name').textContent=split(s.name)[0]
+  if('volume' in s)showVolume(s.volume)
   document.querySelectorAll('#list [data-n]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===s.station))
+}
+function showVolume(v){
+  $('volume').hidden=v<0
+  /* the speaker rounds the volume: do not move the slider under the finger */
+  if(v<0||Date.now()-touched<2000)return
+  $('level').value=v
+  $('percent').textContent=v+'%'
+}
+/* one request at a time, always with the latest position */
+async function sendVolume(){
+  if(sending)return
+  sending=true
+  while(wanted!==null){
+    const v=wanted
+    wanted=null
+    try{await post('/volume?percent='+v)}catch{lost()}
+  }
+  sending=false
+}
+$('level').oninput=()=>{
+  touched=Date.now()
+  wanted=$('level').value
+  $('percent').textContent=wanted+'%'
+  sendVolume()
 }
 const lost=()=>{$('state').textContent='Sem resposta da placa. Tentando de novo…'}
 async function change(station,name,send){

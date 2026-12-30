@@ -22,6 +22,7 @@
 #include "bt_app_core.h"
 #include "bt_events.h"
 #include "audio_source.h"
+#include "speaker.h"
 #include "wifi.h"
 #include "esp_bt_main.h"
 #include "esp_bt_device.h"
@@ -39,6 +40,9 @@
 /* AVRCP used transaction label */
 #define APP_RC_CT_TL_GET_CAPS            (0)
 #define APP_RC_CT_TL_RN_VOLUME_CHANGE    (1)
+#define APP_RC_CT_TL_SET_VOLUME          (2)
+
+#define AVRC_MAX_VOLUME                  (127)
 
 /* test tone: one period in 100 samples is 441 Hz at 44.1 kHz */
 #define TEST_TONE_PERIOD_SAMPLES    (100)
@@ -148,6 +152,7 @@ static TickType_t s_media_start;
 static volatile TickType_t s_last_data;                       /* when the stack last asked for audio */
 static uint32_t s_pkt_cnt = 0;                                /* count of packets */
 static esp_avrc_rn_evt_cap_mask_t s_avrc_peer_rn_cap;         /* AVRC target notification event capability bit mask */
+static volatile int s_volume = -1;                            /* 0 to AVRC_MAX_VOLUME, or -1 if unknown */
 static TimerHandle_t s_tmr;                                   /* handle of heart beat timer */
 
 static const char remote_device_name[] = CONFIG_EXAMPLE_PEER_DEVICE_NAME;
@@ -881,6 +886,29 @@ static void bt_app_av_state_connected_hdlr(uint16_t event, void *param)
     }
 }
 
+int speaker_volume(void)
+{
+    int volume = s_volume;
+    return volume < 0 ? -1 : (volume * 100 + AVRC_MAX_VOLUME / 2) / AVRC_MAX_VOLUME;
+}
+
+/* the event is the volume */
+static void set_volume_hdlr(uint16_t event, void *param)
+{
+    esp_err_t err = esp_avrc_ct_send_set_absolute_volume_cmd(APP_RC_CT_TL_SET_VOLUME, event);
+    if (err != ESP_OK) {
+        ESP_LOGW(BT_RC_CT_TAG, "cannot set the volume: %s", esp_err_to_name(err));
+    }
+}
+
+bool speaker_set_volume(int percent)
+{
+    if (percent < 0 || percent > 100 || s_volume < 0) {
+        return false;
+    }
+    return bt_app_work_dispatch(set_volume_hdlr, (percent * AVRC_MAX_VOLUME + 50) / 100, NULL, 0, NULL, NULL);
+}
+
 /* callback function for AVRCP controller */
 static void bt_app_rc_ct_cb(esp_avrc_ct_cb_event_t event, esp_avrc_ct_cb_param_t *param)
 {
@@ -916,6 +944,7 @@ void bt_av_notify_evt_handler(uint8_t event_id, esp_avrc_rn_param_t *event_param
     /* when volume changed locally on target, this event comes */
     case ESP_AVRC_RN_VOLUME_CHANGE: {
         ESP_LOGI(BT_RC_CT_TAG, "Volume changed: %d", event_parameter->volume);
+        s_volume = event_parameter->volume & AVRC_MAX_VOLUME;
         bt_av_volume_changed();
         break;
     }
@@ -942,6 +971,7 @@ static void bt_av_hdl_avrc_ct_evt(uint16_t event, void *p_param)
             esp_avrc_ct_send_get_rn_capabilities_cmd(APP_RC_CT_TL_GET_CAPS);
         } else {
             s_avrc_peer_rn_cap.bits = 0;
+            s_volume = -1;
         }
         break;
     }
@@ -974,6 +1004,7 @@ static void bt_av_hdl_avrc_ct_evt(uint16_t event, void *p_param)
     /* when set absolute volume responded, this event comes */
     case ESP_AVRC_CT_SET_ABSOLUTE_VOLUME_RSP_EVT: {
         ESP_LOGI(BT_RC_CT_TAG, "Set absolute volume response: volume %d", rc->set_volume_rsp.volume);
+        s_volume = rc->set_volume_rsp.volume & AVRC_MAX_VOLUME;
         break;
     }
     /* when avrcp controller init or deinit completed, this event comes */
