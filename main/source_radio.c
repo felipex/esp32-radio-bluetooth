@@ -17,6 +17,7 @@
 #include "freertos/task.h"
 #include "freertos/timers.h"
 #include "driver/gpio.h"
+#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -557,9 +558,10 @@ static void receive(esp_http_client_handle_t http, uint32_t change)
         if (xTaskGetTickCount() - last_stats >= pdMS_TO_TICKS(STATS_INTERVAL_MS)) {
             last_stats = xTaskGetTickCount();
             ESP_LOGI(TAG, "received %"PRIu32" KB, buffer %u%%, underruns %"PRIu32", skipped %"PRIu32", decode max %"PRIu32
-                     " us, BTC stack left %"PRIu32", free heap %"PRIu32" (min %"PRIu32")",
+                     " us, BTC stack left %"PRIu32", free heap %"PRIu32" (min %"PRIu32", largest block %u)",
                      received / 1024, (unsigned)(xStreamBufferBytesAvailable(s_buffer) * 100 / BUFFER_BYTES), s_underruns,
-                     s_skipped, s_decode_max_us, s_stack_left, esp_get_free_heap_size(), esp_get_minimum_free_heap_size());
+                     s_skipped, s_decode_max_us, s_stack_left, esp_get_free_heap_size(), esp_get_minimum_free_heap_size(),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         }
     }
 }

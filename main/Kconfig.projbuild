@@ -34,6 +34,13 @@ menu "A2DP Example Configuration"
         help
             Stored as plain text in sdkconfig and in the firmware.
 
+    config EXAMPLE_HOSTNAME
+        string "Name of the board on the network"
+        default "radio"
+        help
+            The web page is at http://<name>.local. Use only letters, digits and
+            hyphens, and a different name for each board.
+
     config EXAMPLE_RADIO_URL
         string "Extra web radio address (optional)"
         default ""

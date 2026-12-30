@@ -28,6 +28,7 @@ Se o `idf.py` não for encontrado, ative antes o ambiente do ESP-IDF. No menu, a
 | Target Device MAC address | MAC da caixa; a placa conecta direto nela |
 | Target Device Name | nome da caixa, usado só se o MAC estiver vazio |
 | Wi-Fi network name / password | sua rede; com o nome vazio, a placa toca um tom de teste |
+| Name of the board on the network | nome usado no endereço da página (padrão `radio`, ou seja, `http://radio.local`); use um diferente para cada placa |
 | Extra web radio address | rádio adicional, no fim da lista (opcional); a escolhida pela busca a substitui |
 | GPIO of the button | botão que troca de rádio (padrão 0, o BOOT) |
 
@@ -39,7 +40,7 @@ A senha do Wi-Fi fica em texto puro no `sdkconfig` e no firmware compilado (`bui
 
 A música começa sozinha alguns segundos depois que a caixa conecta. Há duas formas de trocar de rádio:
 
-- **Pelo celular:** abra `http://IP_DA_PLACA` no navegador, na mesma rede Wi-Fi, e toque na rádio. O IP aparece no monitor (`ready, address ...`); vale a pena reservá-lo no roteador.
+- **Pelo celular:** abra `http://radio.local` no navegador, na mesma rede Wi-Fi, e toque na rádio. Digite com o `http://`. Alguns celulares e roteadores não aceitam nomes `.local`; nesse caso, use `http://IP_DA_PLACA`. O IP aparece no monitor (`ready, address ...`); vale a pena reservá-lo no roteador.
 - **Pelo botão BOOT:** cada toque passa para a próxima; vários toques seguidos pulam várias.
 
 A placa volta na última rádio que tocou.
@@ -73,8 +74,8 @@ A cada 10 s, o monitor serial mostra o estado: `underruns` são os cortes, e `sk
 |---|---|
 | Log com `error: 0x4` ao conectar | a caixa não respondeu: ligue-a em modo de pareamento e desconecte-a do celular e do PC |
 | `skipped ...` com a música tocando, ou `underruns` subindo | Wi-Fi lento ou com interferência: aproxime a placa do roteador e da caixa |
-| A caixa se desconecta ou para de tocar | espere uns 30 s: a placa reconecta sozinha. Se não voltar, abra `http://IP_DA_PLACA/log` antes de reiniciar qualquer coisa: ele mostra os últimos eventos e o motivo da queda |
-| A página não abre | o celular está em outra rede, ou o IP da placa mudou: veja `ready, address ...` no monitor |
+| A caixa se desconecta ou para de tocar | espere uns 30 s: a placa reconecta sozinha. Se não voltar, abra `http://radio.local/log` antes de reiniciar qualquer coisa: ele mostra os últimos eventos e o motivo da queda |
+| A página não abre | o celular está em outra rede, ou não aceita `radio.local`, ou o IP da placa mudou: veja `ready, address ...` no monitor |
 
 ## Limitações
 

@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "local_name.h"
 #include "wifi.h"
 
 #define TAG              "WIFI"
@@ -32,7 +33,8 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
         xTimerStart(s_retry_tmr, 0);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *event = data;
-        ESP_LOGI(TAG, "ready, address " IPSTR, IP2STR(&event->ip_info.ip));
+        ESP_LOGI(TAG, "ready, address " IPSTR ", http://%s.local", IP2STR(&event->ip_info.ip), CONFIG_EXAMPLE_HOSTNAME);
+        local_name_start(event->esp_netif);
     }
 }
 
@@ -47,7 +49,7 @@ void wifi_start(void)
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     esp_netif_t *netif = esp_netif_create_default_wifi_sta();
-    esp_netif_set_hostname(netif, "esp32-a2dp");
+    esp_netif_set_hostname(netif, CONFIG_EXAMPLE_HOSTNAME);
 
     wifi_init_config_t init_cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&init_cfg));

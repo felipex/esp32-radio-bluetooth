@@ -2,6 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "bt_events.h"
@@ -9,14 +12,27 @@
 #include "speaker.h"
 #include "web.h"
 
-#define TAG    "WEB"
+#define TAG               "WEB"
+#define MIN_FREE_BLOCK    (8 * 1024)
 
-extern const char index_html_start[] asm("_binary_index_html_start");
+extern const char index_html_gz_start[] asm("_binary_index_html_gz_start");
+extern const char index_html_gz_end[] asm("_binary_index_html_gz_end");
+
+/* The Bluetooth stack allocates blocks of 4 KB for the audio, and drops it if there is none: when memory is short, the
+ * page waits for the network buffers to be released. */
+static void wait_for_memory(void)
+{
+    for (int i = 0; i < 50 && heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < MIN_FREE_BLOCK; i++) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
 
 static esp_err_t get_page(httpd_req_t *req)
 {
+    wait_for_memory();
     httpd_resp_set_type(req, "text/html; charset=utf-8");
-    return httpd_resp_sendstr(req, index_html_start);
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    return httpd_resp_send(req, index_html_gz_start, index_html_gz_end - index_html_gz_start);
 }
 
 /* Changing something requires this header. Browsers do not let other sites send it, so a page open on
@@ -32,6 +48,7 @@ static esp_err_t send_status(httpd_req_t *req)
     char name[RADIO_NAME_BYTES];
     char title[RADIO_TITLE_BYTES];
     char json[RADIO_NAME_BYTES + RADIO_TITLE_BYTES + 270];
+    wait_for_memory();
     int station = radio_station();
 
     radio_station_name(station, name);
