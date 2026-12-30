@@ -19,6 +19,12 @@ h1{margin:.2rem 0 0;font-size:1.75rem;line-height:1.15;text-wrap:balance}
 #volume output{min-width:3.2rem;text-align:right;font-variant-numeric:tabular-nums}
 #volume input{flex:1;min-height:3rem;padding:0;border:0;accent-color:var(--on)}
 #title{margin:.35rem 0 0;overflow-wrap:anywhere}
+#time{display:flex;align-items:center;gap:.75rem;margin-top:.5rem;color:var(--dim);font-size:.95rem;font-variant-numeric:tabular-nums}
+#time[hidden],#bar[hidden]{display:none}
+#bar{flex:1;height:.35rem;border:0;border-radius:4px;overflow:hidden;background:var(--line);appearance:none}
+#bar::-webkit-progress-bar{background:var(--line)}
+#bar::-webkit-progress-value{background:var(--on)}
+#bar::-moz-progress-bar{background:var(--on)}
 form{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
 input,select{min-height:3rem;padding:0 .75rem;border:1px solid var(--dim);border-radius:4px;background:none;color:inherit;font:inherit}
 option{color:#23201b;background:#fff}
@@ -42,6 +48,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 <body>
 <main>
 <header aria-live="polite"><p id="state">Carregando…</p><h1 id="name"></h1><p id="title"></p></header>
+<div id="time" hidden><progress id="bar" aria-label="Tempo da música"></progress><span id="clock"></span></div>
 <label id="volume" hidden>Volume <input id="level" type="range" min="0" max="100"><output id="percent"></output></label>
 <h2>Minhas rádios</h2>
 <ul id="list"></ul>
@@ -79,9 +86,60 @@ function show(s){
   $('name').textContent=split(s.name)[0]
   /* some stations send only their own name */
   $('title').textContent=s.title&&s.title!==split(s.name)[0]?s.title:''
+  song(s)
   if('volume' in s)showVolume(s.volume)
   document.querySelectorAll('#list [data-n]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===s.station))
 }
+/* Stations send only the title of the song. The start comes from the board, if it saw the title change, or from
+   SomaFM; the length comes from the iTunes catalog and may be of another version. */
+let now={key:''}
+const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[([].*?[)\]]/g,' ').replace(/\b(feat|ft)\b.*/,' ').replace(/&/g,' e ').replace(/\band\b/g,'e').replace(/[^a-z0-9]+/g,' ').trim()
+const live=t=>/ao vivo|\blive\b|remix|karaok|instrumental/i.test(t)
+async function findLength(title){
+  const [artist,name]=title.split(' - ')
+  if(!name||!plain(artist)||!plain(name))return 0
+  const r=await(await call('https://itunes.apple.com/search?media=music&entity=song&limit=10&country=BR&term='+encodeURIComponent(plain(artist)+' '+plain(name)))).json()
+  const a=plain(artist),n=plain(name)
+  const found=r.results.filter(x=>{
+    const b=plain(x.artistName)
+    return x.trackTimeMillis&&plain(x.trackName)===n&&(b.includes(a)||a.includes(b))
+  })
+  const best=found.find(x=>live(x.trackName)===live(title))||found[0]
+  return best?best.trackTimeMillis/1000:0
+}
+async function findStart(title){
+  const id=(await(await call('/url')).text()).match(/\bsomafm\.com\/([a-z0-9]+)-\d+-/)
+  if(!id)return 0
+  const r=await(await call('https://api.somafm.com/songs/'+id[1]+'.json')).json()
+  const s=r.songs.slice(0,3).find(x=>plain(x.artist+' - '+x.title)===plain(title))
+  return s?s.date*1000:0
+}
+function song(s){
+  const key=s.title?s.name+'\n'+s.title:''
+  if(key!==now.key){
+    const mine=now={key,start:0,length:0}
+    if(key){
+      findLength(s.title).then(v=>{mine.length=v;tick()}).catch(()=>{})
+      if(!(s.elapsed>=0))findStart(s.title).then(v=>{mine.start=mine.start||v;tick()}).catch(()=>{})
+    }
+  }
+  if(key&&s.elapsed>=0){
+    const start=Date.now()-s.elapsed*1000
+    if(Math.abs(start-now.start)>2500)now.start=start
+  }
+  tick()
+}
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+function tick(){
+  const past=now.start?Math.max(0,(Date.now()-now.start)/1000):-1
+  /* well past the end: the length is of another version */
+  const length=past>now.length+15?0:now.length
+  $('time').hidden=!now.key||(past<0&&!length)
+  $('bar').hidden=past<0||!length
+  if(past>=0&&length){$('bar').max=length;$('bar').value=Math.min(past,length)}
+  $('clock').textContent=past<0?'Duração '+clock(length):length?clock(Math.min(past,length))+' / '+clock(length):clock(past)
+}
+setInterval(tick,1000)
 function showVolume(v){
   $('volume').hidden=v<0
   /* the speaker rounds the volume: do not move the slider under the finger */
@@ -109,7 +167,7 @@ $('level').oninput=()=>{
 const lost=()=>{$('state').textContent='Sem resposta da placa. Tentando de novo…'}
 async function change(station,name,send){
   busy=true
-  show({station,name,state:1})
+  show({station,name,state:1,title:''})
   try{await send()}catch{lost()}
   busy=false
 }

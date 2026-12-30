@@ -59,7 +59,9 @@ typedef struct {
 static SemaphoreHandle_t s_lock;
 static volatile uint32_t s_favorites;       /* bit mask of the slots in use */
 static volatile uint32_t s_list_version;
-static char s_title[RADIO_TITLE_BYTES];     /* also protected by s_lock */
+static char s_title[RADIO_TITLE_BYTES];     /* also protected by s_lock, as the next two */
+static TickType_t s_title_start;
+static bool s_title_start_known;
 
 static icy_t s_icy;                         /* used only by radio_task */
 static uint32_t s_metaint;
@@ -260,20 +262,38 @@ radio_state_t radio_state(void)
     return s_error[0] != '\0' ? RADIO_FAILED : RADIO_CONNECTING;
 }
 
-void radio_title(char title[RADIO_TITLE_BYTES])
+int radio_title(char title[RADIO_TITLE_BYTES])
 {
+    int elapsed = -1;
+
     title[0] = '\0';
     if (radio_state() == RADIO_PLAYING) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         strlcpy(title, s_title, RADIO_TITLE_BYTES);
+        if (s_title_start_known) {
+            elapsed = (xTaskGetTickCount() - s_title_start) / configTICK_RATE_HZ;
+        }
         xSemaphoreGive(s_lock);
     }
+    return elapsed;
 }
 
 static void set_title(const char *title)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    strlcpy(s_title, title, sizeof(s_title));
+    /* some stations repeat the title during the song */
+    if (strcmp(s_title, title) != 0) {
+        s_title_start = xTaskGetTickCount();
+        s_title_start_known = s_title[0] != '\0' && title[0] != '\0';
+        strlcpy(s_title, title, sizeof(s_title));
+    }
+    xSemaphoreGive(s_lock);
+}
+
+void radio_url(char url[RADIO_URL_BYTES])
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    get_url(s_station, url);
     xSemaphoreGive(s_lock);
 }
 

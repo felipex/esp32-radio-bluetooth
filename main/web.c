@@ -26,21 +26,31 @@ static bool from_our_page(httpd_req_t *req)
     return httpd_req_get_hdr_value_len(req, "X-Radio") > 0;
 }
 
-/* volume is 0 to 100, or -1 if unknown; builtin and favorites are the number of stations of each kind; list changes when the numbering does */
+/* elapsed is the time of the song in seconds, or -1 if unknown; volume is 0 to 100, or -1 if unknown; builtin and favorites are the number of stations of each kind; list changes when the numbering does */
 static esp_err_t send_status(httpd_req_t *req)
 {
     char name[RADIO_NAME_BYTES];
     char title[RADIO_TITLE_BYTES];
-    char json[RADIO_NAME_BYTES + RADIO_TITLE_BYTES + 250];
+    char json[RADIO_NAME_BYTES + RADIO_TITLE_BYTES + 270];
     int station = radio_station();
 
     radio_station_name(station, name);
-    radio_title(title);
-    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"title\":\"%s\",\"error\":\"%s\"}",
-             station, radio_state(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), speaker_volume(), name, title, radio_error());
+    int elapsed = radio_title(title);
+    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"title\":\"%s\",\"elapsed\":%d,\"error\":\"%s\"}",
+             station, radio_state(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), speaker_volume(), name, title, elapsed, radio_error());
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
+}
+
+static esp_err_t get_url(httpd_req_t *req)
+{
+    char url[RADIO_URL_BYTES];
+
+    radio_url(url);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_sendstr(req, url);
 }
 
 /* one name per line, in the order used by /select */
@@ -155,6 +165,7 @@ void web_start(void)
         {.uri = "/",         .method = HTTP_GET,  .handler = get_page},
         {.uri = "/stations", .method = HTTP_GET,  .handler = get_stations},
         {.uri = "/status",   .method = HTTP_GET,  .handler = send_status},
+        {.uri = "/url",      .method = HTTP_GET,  .handler = get_url},
         {.uri = "/log",      .method = HTTP_GET,  .handler = get_log},
         {.uri = "/select",   .method = HTTP_POST, .handler = post_select},
         {.uri = "/volume",   .method = HTTP_POST, .handler = post_volume},

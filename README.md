@@ -44,7 +44,11 @@ A música começa sozinha alguns segundos depois que a caixa conecta. Há duas f
 
 A placa volta na última rádio que tocou.
 
-A página mostra o **nome da música**, nas rádios que o enviam (a maioria).
+A página mostra o **nome da música**, nas rádios que o enviam (a maioria), e uma estimativa do **tempo da música**:
+
+- A duração vem do catálogo do iTunes, consultado pelo celular. Pode ser de outra versão da música, e nem todas são encontradas.
+- O tempo decorrido só é conhecido a partir da primeira troca de música depois de sintonizar, exceto na SomaFM, que publica os horários.
+- Com a página aberta, a Apple recebe o nome de cada música que toca, e a SomaFM, qual rádio dela você ouve.
 
 A página também ajusta o **volume da caixa** e acompanha os botões dela. O controle só aparece com a caixa conectada, e se ela aceitar esse comando.
 
