@@ -1,4 +1,4 @@
-/* Makes the board reachable at http://<CONFIG_EXAMPLE_HOSTNAME>.local */
+/* Makes the board reachable at http://<CONFIG_WEBRADIO_HOSTNAME>.local */
 #pragma once
 
 #include "esp_netif.h"

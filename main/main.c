@@ -10,8 +10,8 @@
 #include "bt_speaker.h"
 #include "button.h"
 #include "radio.h"
-#include "speaker_events.h"
 #include "test_tone.h"
+#include "texts.h"
 #include "web.h"
 #include "wifi.h"
 
@@ -32,9 +32,9 @@ static void log_start(void)
     esp_reset_reason_t reason = esp_reset_reason();
 
     if (reason == ESP_RST_SW) {
-        bt_events_add("a placa se reiniciou: o Bluetooth tinha travado", 0);
+        bt_events_add(TEXT_BOARD_RESTARTED, 0);
     } else {
-        bt_events_add("placa ligada, motivo", reason);
+        bt_events_add(TEXT_BOARD_STARTED, reason);
     }
 }
 
@@ -53,10 +53,10 @@ void app_main(void)
 {
     bool wifi = wifi_is_configured();
     const bt_speaker_config_t speaker = {
-        .local_name = "ESP_A2DP_SRC",
-        .peer_addr = CONFIG_EXAMPLE_PEER_DEVICE_ADDR,
-        .peer_name = CONFIG_EXAMPLE_PEER_DEVICE_NAME,
-#if CONFIG_EXAMPLE_SSP_ENABLED
+        .local_name = "Radio Wi-Fi",
+        .peer_addr = CONFIG_WEBRADIO_SPEAKER_ADDR,
+        .peer_name = CONFIG_WEBRADIO_SPEAKER_NAME,
+#if CONFIG_WEBRADIO_SPEAKER_SSP
         .ssp = true,
 #endif
         .read_pcm = wifi ? audio_stream_read : test_tone_read,
@@ -74,7 +74,7 @@ void app_main(void)
         wifi_start();
         /* the board has no use for the button or the page without the radio */
         if (radio_start()) {
-            button_start(CONFIG_EXAMPLE_RADIO_BUTTON_GPIO, radio_next);
+            button_start(CONFIG_WEBRADIO_BUTTON_GPIO, radio_next);
             web_start();
         }
     } else {

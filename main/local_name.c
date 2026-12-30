@@ -40,7 +40,7 @@ static void received(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_ad
     if (!ip4_addr_netcmp(ip_2_ip4(addr), netif_ip4_addr(s_netif), netif_ip4_netmask(s_netif))) {
         return;
     }
-    len = mdns_answer(s_query, len, CONFIG_EXAMPLE_HOSTNAME, (const uint8_t *)netif_ip4_addr(s_netif), port != MDNS_PORT,
+    len = mdns_answer(s_query, len, CONFIG_WEBRADIO_HOSTNAME, (const uint8_t *)netif_ip4_addr(s_netif), port != MDNS_PORT,
                       s_answer, &unicast);
     if (len > 0) {
         send_to(s_answer, len, unicast ? addr : &s_group, unicast ? port : MDNS_PORT);
@@ -68,7 +68,7 @@ static void start(void *arg)
         udp_recv(s_pcb, received, NULL);
     }
     igmp_joingroup_netif(s_netif, ip_2_ip4(&s_group));
-    send_to(announcement, mdns_announcement(CONFIG_EXAMPLE_HOSTNAME, (const uint8_t *)netif_ip4_addr(s_netif), announcement),
+    send_to(announcement, mdns_announcement(CONFIG_WEBRADIO_HOSTNAME, (const uint8_t *)netif_ip4_addr(s_netif), announcement),
             &s_group, MDNS_PORT);
 }
 

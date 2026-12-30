@@ -36,8 +36,7 @@ static SemaphoreHandle_t s_title_lock;      /* protects the three above */
 
 static icy_t s_icy;                         /* used only by radio_task */
 static uint32_t s_metaint;
-static const char *volatile s_error = "";
-static const char NO_ANSWER[] = "A rádio não respondeu";
+static volatile radio_error_t s_error;
 
 static volatile uint32_t s_open_change = UINT32_MAX;    /* the choice being received */
 
@@ -49,7 +48,7 @@ radio_state_t radio_state(void)
     if (audio_stream_playing() && s_open_change == station_list_choice()) {
         return RADIO_PLAYING;
     }
-    return s_error[0] != '\0' ? RADIO_FAILED : RADIO_CONNECTING;
+    return s_error != RADIO_OK ? RADIO_FAILED : RADIO_CONNECTING;
 }
 
 int radio_title(char title[RADIO_TITLE_BYTES])
@@ -80,7 +79,7 @@ static void set_title(const char *title)
     xSemaphoreGive(s_title_lock);
 }
 
-const char *radio_error(void)
+radio_error_t radio_error(void)
 {
     return s_error;
 }
@@ -89,7 +88,7 @@ const char *radio_error(void)
 static void station_changed(uint32_t previous_choice)
 {
     if (station_list_choice() != previous_choice) {
-        s_error = "";
+        s_error = RADIO_OK;
         audio_stream_mute(false);
     }
 }
@@ -131,7 +130,7 @@ static void receive(esp_http_client_handle_t http, uint32_t change)
 
     while (audio_stream_active() && station_list_choice() == change) {
         if (unsupported(opened)) {
-            s_error = "Formato não suportado: só MP3 a 44,1 kHz";
+            s_error = RADIO_NOT_SUPPORTED;
             ESP_LOGW(TAG, "not MP3 at %d Hz", AUDIO_STREAM_RATE);
             return;
         }
@@ -156,7 +155,7 @@ static void receive(esp_http_client_handle_t http, uint32_t change)
         /* writes less if the loop was left early, and then the outer loop ends as well */
         audio_stream_write(s_rx, n);
         if (audio_stream_decoded()) {
-            s_error = "";
+            s_error = RADIO_OK;
         }
 
         if (xTaskGetTickCount() - last_stats >= pdMS_TO_TICKS(STATS_INTERVAL_MS)) {
@@ -227,7 +226,7 @@ static void play_station(uint32_t change)
     esp_http_client_handle_t http = esp_http_client_init(&cfg);
     if (http == NULL) {
         ESP_LOGE(TAG, "cannot open %s", url);
-        s_error = "Endereço inválido";
+        s_error = RADIO_BAD_ADDRESS;
         return;
     }
     ESP_LOGI(TAG, "opening %s", url);
@@ -244,10 +243,10 @@ static void play_station(uint32_t change)
         station_list_save(change);
         receive(http, change);
     } else if (is_redirect(status)) {
-        s_error = "Esta rádio exige https, que a placa não suporta";
+        s_error = RADIO_NEEDS_HTTPS;
     } else {
         ESP_LOGW(TAG, "status %d", status);
-        s_error = status < 0 ? NO_ANSWER : "A rádio recusou a conexão";
+        s_error = status < 0 ? RADIO_NO_ANSWER : RADIO_REFUSED;
     }
     esp_http_client_cleanup(http);
 }
@@ -270,7 +269,7 @@ static void radio_task(void *arg)
             change = station_list_choice();
         }
         play_station(change);
-        int retry_ms = s_error[0] != '\0' && s_error != NO_ANSWER ? RETRY_FAILED_MS : RETRY_MS;
+        int retry_ms = s_error != RADIO_OK && s_error != RADIO_NO_ANSWER ? RETRY_FAILED_MS : RETRY_MS;
         for (int waited = 0; waited < retry_ms && station_list_choice() == change; waited += 100) {
             vTaskDelay(pdMS_TO_TICKS(100));
         }

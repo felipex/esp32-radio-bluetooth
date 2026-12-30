@@ -12,6 +12,7 @@
 #include "bt_speaker.h"
 #include "radio.h"
 #include "station_list.h"
+#include "texts.h"
 #include "web.h"
 
 #define TAG               "WEB"
@@ -56,7 +57,7 @@ static esp_err_t send_status(httpd_req_t *req)
     station_list_name(station, name);
     int elapsed = radio_title(title);
     snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"muted\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"title\":\"%s\",\"elapsed\":%d,\"error\":\"%s\"}",
-             station, radio_state(), audio_stream_muted(), station_list_version(), station_list_builtin_count(), station_list_favorite_count(), bt_speaker_volume(), name, title, elapsed, radio_error());
+             station, radio_state(), audio_stream_muted(), station_list_version(), station_list_builtin_count(), station_list_favorite_count(), bt_speaker_volume(), name, title, elapsed, radio_error_text(radio_error()));
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);

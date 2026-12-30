@@ -4,6 +4,7 @@
 #include "freertos/FreeRTOS.h"
 #include "esp_timer.h"
 #include "bt_events.h"
+#include "texts.h"
 
 #define MAX_EVENTS    (24)
 
@@ -58,8 +59,8 @@ size_t bt_events_line(int n, char *line, size_t size)
         snprintf(code, sizeof(code), " (0x%x)", event.code);
     }
     if (event.repeated > 1) {
-        snprintf(repeated, sizeof(repeated), ", %"PRIu32" vezes", event.repeated);
+        snprintf(repeated, sizeof(repeated), TEXT_LOG_REPEATED, event.repeated);
     }
     uint32_t ago = now - event.seconds;
-    return snprintf(line, size, "há %"PRIu32" min %02"PRIu32" s: %s%s%s\n", ago / 60, ago % 60, event.what, code, repeated);
+    return snprintf(line, size, TEXT_LOG_LINE, ago / 60, ago % 60, event.what, code, repeated);
 }

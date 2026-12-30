@@ -14,9 +14,11 @@ root = pathlib.Path(__file__).parent.parent
 config = (root / 'sdkconfig').read_text()
 staged = git('-C', str(root), 'diff', '--cached').lower()
 found = []
-for key in ('WIFI_SSID', 'WIFI_PASSWORD', 'PEER_DEVICE_NAME', 'PEER_DEVICE_ADDR'):
-    match = re.search(rf'^CONFIG_EXAMPLE_{key}="(.*)"$', config, re.M)
-    value = re.sub(r'\\(.)', r'\1', match[1]) if match else ''
+for key in ('WIFI_SSID', 'WIFI_PASSWORD', 'SPEAKER_NAME', 'SPEAKER_ADDR'):
+    match = re.search(rf'^CONFIG_WEBRADIO_{key}="(.*)"$', config, re.M)
+    if not match:
+        sys.exit(f'CONFIG_WEBRADIO_{key} is not in sdkconfig: nothing was checked')
+    value = re.sub(r'\\(.)', r'\1', match[1])
     if value and value != 'ESP_SPEAKER' and value.lower().encode() in staged:
         found.append(key)
 if {'sdkconfig', 'sdkconfig.old'} & set(git('-C', str(root), 'diff', '--cached', '--name-only').decode().split()):

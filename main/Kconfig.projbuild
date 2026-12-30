@@ -1,5 +1,5 @@
-menu "A2DP Example Configuration"
-    config EXAMPLE_SSP_ENABLED
+menu "Web Radio"
+    config WEBRADIO_SPEAKER_SSP
         bool "Secure Simple Pairing"
         depends on BT_CLASSIC_ENABLED
         default y
@@ -7,41 +7,42 @@ menu "A2DP Example Configuration"
             This enables the Secure Simple Pairing. If disable this option,
             Bluedroid will only support Legacy Pairing
 
-    config EXAMPLE_PEER_DEVICE_NAME
-        string "Target Device Name"
+    config WEBRADIO_SPEAKER_NAME
+        string "Speaker name"
         default "ESP_SPEAKER"
         help
-            Use this option to set target device name to connect.
+            Name of the Bluetooth speaker, exactly as it is advertised. Not used if
+            its address is set.
 
-    config EXAMPLE_PEER_DEVICE_ADDR
-        string "Target Device MAC address (optional)"
+    config WEBRADIO_SPEAKER_ADDR
+        string "Speaker MAC address (optional)"
         default ""
         help
             If set (format aa:bb:cc:dd:ee:ff), connect directly to this address
-            and skip device discovery; the target device name is then not used.
+            and skip device discovery; the speaker name is then not used.
             Leave empty to search for the device by name.
 
-    config EXAMPLE_WIFI_SSID
+    config WEBRADIO_WIFI_SSID
         string "Wi-Fi network name (SSID, 2.4 GHz)"
         default ""
         help
             Network used to receive the radio. Leave empty to disable Wi-Fi and
             play the test tone.
 
-    config EXAMPLE_WIFI_PASSWORD
+    config WEBRADIO_WIFI_PASSWORD
         string "Wi-Fi password"
         default ""
         help
             Stored as plain text in sdkconfig and in the firmware.
 
-    config EXAMPLE_HOSTNAME
+    config WEBRADIO_HOSTNAME
         string "Name of the board on the network"
         default "radio"
         help
             The web page is at http://<name>.local. Use only letters, digits and
             hyphens, and a different name for each board.
 
-    config EXAMPLE_RADIO_URL
+    config WEBRADIO_EXTRA_STATION_URL
         string "Extra web radio address (optional)"
         default ""
         help
@@ -50,7 +51,7 @@ menu "A2DP Example Configuration"
             Direct address of an MP3 stream at 44.1 kHz, starting with http://.
             https, AAC and playlists (.pls, .m3u) are not supported.
 
-    config EXAMPLE_RADIO_BUTTON_GPIO
+    config WEBRADIO_BUTTON_GPIO
         int "GPIO of the button that changes the station"
         range 0 SOC_GPIO_IN_RANGE_MAX
         default 0

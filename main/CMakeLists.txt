@@ -1,4 +1,4 @@
-idf_component_register(SRCS "bt_events.c" "main.c" "speaker_events.c" "test_tone.c" "wifi.c" "local_name.c" "mdns_answer.c" "button.c" "radio.c" "station_list.c" "icy.c" "web.c"
+idf_component_register(SRCS "bt_events.c" "main.c" "test_tone.c" "texts.c" "wifi.c" "local_name.c" "mdns_answer.c" "button.c" "radio.c" "station_list.c" "icy.c" "web.c"
                     PRIV_REQUIRES audio_stream bt_speaker nvs_flash esp_wifi esp_netif esp_event esp_timer esp_http_client esp_http_server esp_driver_gpio lwip
                     INCLUDE_DIRS ".")
 

@@ -1,6 +1,6 @@
-#include "speaker_events.h"
+#include "texts.h"
 
-static const char *const s_texts[] = {
+static const char *const s_speaker_events[] = {
     [BT_SPEAKER_PAIRING_FAILED]    = "pareamento falhou",
     [BT_SPEAKER_LINK_UP]           = "sinal com a caixa estabelecido",
     [BT_SPEAKER_NO_ANSWER]         = "a caixa não respondeu",
@@ -21,7 +21,24 @@ static const char *const s_texts[] = {
     [BT_SPEAKER_STUCK]             = "o Bluetooth travou",
 };
 
+static const char *const s_radio_errors[] = {
+    [RADIO_OK]            = "",
+    [RADIO_NO_ANSWER]     = "A rádio não respondeu",
+    [RADIO_REFUSED]       = "A rádio recusou a conexão",
+    [RADIO_BAD_ADDRESS]   = "Endereço inválido",
+    [RADIO_NEEDS_HTTPS]   = "Esta rádio exige https, que a placa não suporta",
+    [RADIO_NOT_SUPPORTED] = "Formato não suportado: só MP3 a 44,1 kHz",
+};
+
+#define TEXT_OF(texts, i, unknown) \
+    ((i) < sizeof(texts) / sizeof((texts)[0]) && (texts)[i] != NULL ? (texts)[i] : (unknown))
+
 const char *speaker_event_text(bt_speaker_event_t event)
 {
-    return event < sizeof(s_texts) / sizeof(s_texts[0]) && s_texts[event] != NULL ? s_texts[event] : "evento desconhecido";
+    return TEXT_OF(s_speaker_events, event, "evento desconhecido");
+}
+
+const char *radio_error_text(radio_error_t error)
+{
+    return TEXT_OF(s_radio_errors, error, "Erro desconhecido");
 }

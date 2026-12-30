@@ -21,12 +21,12 @@ idf.py menuconfig
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
-Se o `idf.py` não for encontrado, ative antes o ambiente do ESP-IDF. No menu, abra **A2DP Example Configuration**:
+Se o `idf.py` não for encontrado, ative antes o ambiente do ESP-IDF. No menu, abra **Web Radio**:
 
 | Opção | Uso |
 |---|---|
-| Target Device MAC address | MAC da caixa; a placa conecta direto nela |
-| Target Device Name | nome da caixa, usado só se o MAC estiver vazio |
+| Speaker MAC address | MAC da caixa; a placa conecta direto nela |
+| Speaker name | nome da caixa, usado só se o MAC estiver vazio |
 | Wi-Fi network name / password | sua rede; com o nome vazio, a placa toca um tom de teste |
 | Name of the board on the network | nome usado no endereço da página (padrão `radio`, ou seja, `http://radio.local`); use um diferente para cada placa |
 | Extra web radio address | rádio adicional, no fim da lista (opcional); a escolhida pela busca a substitui |

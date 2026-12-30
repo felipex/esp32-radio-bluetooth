@@ -9,6 +9,7 @@
 #include "nvs.h"
 #include "station_list.h"
 #include "stations.h"
+#include "texts.h"
 
 #define NVS_NAMESPACE        "radio"
 #define NVS_KEY              "station"
@@ -292,8 +293,8 @@ bool station_list_init(void)
     uint8_t saved = 0;
 
     s_lock = xSemaphoreCreateMutex();
-    strlcpy(s_custom.url, CONFIG_EXAMPLE_RADIO_URL, sizeof(s_custom.url));
-    strlcpy(s_custom.name, "Rádio do menuconfig", sizeof(s_custom.name));
+    strlcpy(s_custom.url, CONFIG_WEBRADIO_EXTRA_STATION_URL, sizeof(s_custom.url));
+    strlcpy(s_custom.name, TEXT_EXTRA_STATION, sizeof(s_custom.name));
     if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs) == ESP_OK) {
         custom_station_t *custom = calloc(1, sizeof(*custom));
         size_t url_len = STATION_URL_BYTES;

@@ -18,7 +18,7 @@ run() {
             $helix/*.c $helix/real/*.c -o "$out/helix.o" &&
             $cc -I$helix/pub -Icomponents/audio_stream tests/host/test_mp3.c components/audio_stream/mp3_stream.c "$out/helix.o" -o "$out/mp3" && "$out/mp3" ;;
     stations)
-        $cc -Wno-format-truncation -fsanitize=undefined -Itests/host/fake '-DCONFIG_EXAMPLE_RADIO_URL=""' tests/host/test_stations.c \
+        $cc -Wno-format-truncation -fsanitize=undefined -Itests/host/fake -Icomponents/bt_speaker/include '-DCONFIG_WEBRADIO_EXTRA_STATION_URL=""' tests/host/test_stations.c \
             -o "$out/stations" && "$out/stations" ;;
     page) python3 tests/page.py ;;
     *) echo "unknown test"; return 1 ;;
