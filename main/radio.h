@@ -2,9 +2,11 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #define RADIO_URL_BYTES     (256)
 #define RADIO_NAME_BYTES    (128)
+#define RADIO_MAX_FAVORITES (10)
 
 typedef enum {
     RADIO_NO_SPEAKER,    /* the Bluetooth speaker is not playing */
@@ -13,8 +15,15 @@ typedef enum {
     RADIO_FAILED,        /* see radio_error(); it keeps trying */
 } radio_state_t;
 
-/* the stations of stations.h, plus one chosen by address, if any */
+/* Stations are numbered in this order: those of stations.h, the favorites, and the last one chosen by
+ * address, if it is not a favorite. */
 int radio_station_count(void);
+int radio_builtin_count(void);
+int radio_favorite_count(void);
+
+/* changes whenever the numbering does */
+uint32_t radio_list_version(void);
+
 void radio_station_name(int station, char name[RADIO_NAME_BYTES]);
 int radio_station(void);
 radio_state_t radio_state(void);
@@ -25,5 +34,10 @@ const char *radio_error(void);
 /* returns false if there is no such station */
 bool radio_select(int station);
 
-/* play any http:// address, which becomes the last station; returns false if url or name is not acceptable */
+/* Turn the station chosen by address into a favorite, or remove a favorite. The music goes on in both cases.
+ * They fail if the list is not at the given version, since the number could then mean another station. */
+bool radio_favorite_add(int station, uint32_t list_version);
+bool radio_favorite_remove(int station, uint32_t list_version);
+
+/* play any http:// address, which becomes the last station unless it is already in the list; returns false if url or name is not acceptable */
 bool radio_play_url(const char *url, const char *name);

@@ -55,7 +55,8 @@ A placa volta na última rádio que tocou.
 
 A página também busca rádios do mundo todo, por nome ou estilo, no [Radio Browser](https://www.radio-browser.info), um catálogo comunitário e gratuito. Dá para limitar a busca ao Brasil.
 
-- Toque num resultado para ouvir. A rádio entra no fim de "Minhas rádios", no lugar da última que você buscou.
+- Toque num resultado para ouvir. A rádio aparece no topo de "Minhas rádios", no lugar da última que você buscou.
+- **Guardar** a transforma em favorita; **Remover** a tira da lista. Cabem 10 favoritas, que continuam lá depois de desligar a placa e também entram na sequência do botão BOOT.
 - Quem consulta o catálogo é o celular, que precisa de internet. O Radio Browser recebe o texto buscado e qual rádio foi escolhida.
 - A busca já esconde as rádios em `https://`, em outros formatos ou acima de 192 kbps. Mesmo assim, algumas não tocam; a página mostra o motivo.
 

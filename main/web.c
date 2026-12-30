@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,16 +24,16 @@ static bool from_our_page(httpd_req_t *req)
     return httpd_req_get_hdr_value_len(req, "X-Radio") > 0;
 }
 
-/* {"station":0,"state":2,"name":"...","error":""} */
+/* builtin and favorites are the number of stations of each kind; list changes when the numbering does */
 static esp_err_t send_status(httpd_req_t *req)
 {
     char name[RADIO_NAME_BYTES];
-    char json[RADIO_NAME_BYTES + 160];
+    char json[RADIO_NAME_BYTES + 220];
     int station = radio_station();
 
     radio_station_name(station, name);
-    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"name\":\"%s\",\"error\":\"%s\"}",
-             station, radio_state(), name, radio_error());
+    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"name\":\"%s\",\"error\":\"%s\"}",
+             station, radio_state(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), name, radio_error());
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
@@ -54,20 +55,44 @@ static esp_err_t get_stations(httpd_req_t *req)
     return httpd_resp_sendstr_chunk(req, NULL);
 }
 
-static esp_err_t post_select(httpd_req_t *req)
+/* a number in the query string; false if it is missing or malformed */
+static bool query_number(httpd_req_t *req, const char *key, long *number)
 {
-    char query[24];
-    char value[8];
+    char query[48];
+    char value[12];
     char *end;
 
-    if (from_our_page(req) && httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
-            httpd_query_key_value(query, "station", value, sizeof(value)) == ESP_OK) {
-        long station = strtol(value, &end, 10);
-        if (end != value && *end == '\0' && radio_select(station)) {
-            return send_status(req);
-        }
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+            httpd_query_key_value(query, key, value, sizeof(value)) != ESP_OK) {
+        return false;
+    }
+    *number = strtol(value, &end, 10);
+    return end != value && *end == '\0';
+}
+
+static esp_err_t post_select(httpd_req_t *req)
+{
+    long station;
+
+    if (from_our_page(req) && query_number(req, "station", &station) && radio_select(station)) {
+        return send_status(req);
     }
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid station");
+}
+
+/* user_ctx is radio_favorite_add or radio_favorite_remove */
+static esp_err_t post_favorite(httpd_req_t *req)
+{
+    bool (*action)(int, uint32_t) = req->user_ctx;
+    long station;
+    long list;
+
+    if (from_our_page(req) && query_number(req, "station", &station) && query_number(req, "list", &list) &&
+            action(station, list)) {
+        ESP_LOGI(TAG, "favorites: %d, stack left %u", radio_favorite_count(), (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        return send_status(req);
+    }
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "list full or changed");
 }
 
 /* the body has two lines: address and name */
@@ -104,6 +129,8 @@ void web_start(void)
         {.uri = "/status",   .method = HTTP_GET,  .handler = send_status},
         {.uri = "/select",   .method = HTTP_POST, .handler = post_select},
         {.uri = "/play",     .method = HTTP_POST, .handler = post_play},
+        {.uri = "/favorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = radio_favorite_add},
+        {.uri = "/unfavorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = radio_favorite_remove},
     };
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     httpd_handle_t server;

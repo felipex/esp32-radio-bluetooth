@@ -7,6 +7,7 @@
  * Radio servers send faster than real time when they are behind, so the buffer stays full.
  */
 #include <inttypes.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -17,6 +18,7 @@
 #include "driver/gpio.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "audio_source.h"
@@ -50,7 +52,11 @@ typedef struct {
     char name[RADIO_NAME_BYTES];
 } custom_station_t;
 
-static SemaphoreHandle_t s_lock;            /* protects s_custom */
+/* Protects s_custom, s_favorites and changes of s_station. Favorites are only in NVS, to save RAM: the address
+ * is in the key u<slot> and the name in n<slot>. */
+static SemaphoreHandle_t s_lock;
+static volatile uint32_t s_favorites;       /* bit mask of the slots in use */
+static volatile uint32_t s_list_version;
 static custom_station_t s_custom;           /* chosen by address; none if the url is empty */
 static const char *volatile s_error = "";
 
@@ -155,19 +161,79 @@ static bool player_active(void)
     return s_has_read && xTaskGetTickCount() - s_last_read < pdMS_TO_TICKS(PLAYER_IDLE_MS);
 }
 
+static esp_err_t favorite_get(int slot, char field, char *value, size_t size)
+{
+    nvs_handle_t nvs;
+    char key[8];
+
+    value[0] = '\0';
+    esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs);
+    if (err == ESP_OK) {
+        snprintf(key, sizeof(key), "%c%d", field, slot);
+        err = nvs_get_str(nvs, key, value, &size);
+        nvs_close(nvs);
+    }
+    return err;
+}
+
+/* the slot of the nth favorite, or -1 */
+static int favorite_slot(int n)
+{
+    for (int slot = 0; slot < RADIO_MAX_FAVORITES; slot++) {
+        if ((s_favorites & (1U << slot)) && n-- == 0) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+int radio_builtin_count(void)
+{
+    return BUILTIN_STATIONS;
+}
+
+int radio_favorite_count(void)
+{
+    return __builtin_popcount(s_favorites);
+}
+
+static int custom_station(void)
+{
+    return BUILTIN_STATIONS + radio_favorite_count();
+}
+
 int radio_station_count(void)
 {
-    return s_custom.url[0] != '\0' ? BUILTIN_STATIONS + 1 : BUILTIN_STATIONS;
+    return custom_station() + (s_custom.url[0] != '\0' ? 1 : 0);
+}
+
+uint32_t radio_list_version(void)
+{
+    return s_list_version;
+}
+
+/* with s_lock taken */
+static void get_url(int station, char url[RADIO_URL_BYTES])
+{
+    if (station < BUILTIN_STATIONS) {
+        strlcpy(url, s_stations[station].url, RADIO_URL_BYTES);
+    } else if (station < custom_station()) {
+        favorite_get(favorite_slot(station - BUILTIN_STATIONS), 'u', url, RADIO_URL_BYTES);
+    } else {
+        strlcpy(url, s_custom.url, RADIO_URL_BYTES);
+    }
 }
 
 void radio_station_name(int station, char name[RADIO_NAME_BYTES])
 {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
     if (station < BUILTIN_STATIONS) {
         strlcpy(name, s_stations[station].name, RADIO_NAME_BYTES);
-        return;
+    } else if (station < custom_station()) {
+        favorite_get(favorite_slot(station - BUILTIN_STATIONS), 'n', name, RADIO_NAME_BYTES);
+    } else {
+        strlcpy(name, s_custom.name, RADIO_NAME_BYTES);
     }
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    strlcpy(name, s_custom.name, RADIO_NAME_BYTES);
     xSemaphoreGive(s_lock);
 }
 
@@ -192,6 +258,7 @@ const char *radio_error(void)
     return s_error;
 }
 
+/* with s_lock taken */
 static void change_to(int station)
 {
     s_last_change = xTaskGetTickCount();
@@ -202,13 +269,13 @@ static void change_to(int station)
 
 bool radio_select(int station)
 {
-    if (station < 0 || station >= radio_station_count()) {
-        return false;
-    }
-    if (station != s_station) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool ok = station >= 0 && station < radio_station_count();
+    if (ok && station != s_station) {
         change_to(station);
     }
-    return true;
+    xSemaphoreGive(s_lock);
+    return ok;
 }
 
 /* copy text from the network, keeping it safe to put in JSON and in the list of names */
@@ -224,6 +291,9 @@ static void copy_clean(char *dst, const char *src, size_t size)
 
 bool radio_play_url(const char *url, const char *name)
 {
+    static char s_known[RADIO_URL_BYTES];    /* protected by s_lock */
+    int station = 0;
+
     if (strncmp(url, "http://", 7) != 0 || url[7] == '\0' || strlen(url) >= RADIO_URL_BYTES ||
             name[0] == '\0' || strlen(name) >= RADIO_NAME_BYTES) {
         return false;
@@ -234,11 +304,104 @@ bool radio_play_url(const char *url, const char *name)
         }
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    strlcpy(s_custom.url, url, sizeof(s_custom.url));
-    copy_clean(s_custom.name, name, sizeof(s_custom.name));
+    for (; station < custom_station(); station++) {
+        get_url(station, s_known);
+        if (strcmp(s_known, url) == 0) {
+            break;
+        }
+    }
+    if (station == custom_station()) {
+        strlcpy(s_custom.url, url, sizeof(s_custom.url));
+        copy_clean(s_custom.name, name, sizeof(s_custom.name));
+        s_list_version++;
+    }
+    change_to(station);
     xSemaphoreGive(s_lock);
-    change_to(BUILTIN_STATIONS);
     return true;
+}
+
+/* save what is chosen now, with s_lock taken; NVS does not rewrite values that did not change */
+static void save_choice(nvs_handle_t nvs)
+{
+    nvs_set_u8(nvs, NVS_KEY, s_station);
+    if (s_custom.url[0] != '\0') {
+        nvs_set_str(nvs, NVS_KEY_URL, s_custom.url);
+        nvs_set_str(nvs, NVS_KEY_NAME, s_custom.name);
+    } else {
+        nvs_erase_key(nvs, NVS_KEY_URL);
+        nvs_erase_key(nvs, NVS_KEY_NAME);
+    }
+    nvs_commit(nvs);
+}
+
+bool radio_favorite_add(int station, uint32_t list_version)
+{
+    nvs_handle_t nvs;
+    char url_key[8];
+    char name_key[8];
+    int slot = 0;
+    bool ok = false;
+
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    while (s_favorites & (1U << slot)) {
+        slot++;
+    }
+    if (list_version == s_list_version && station == custom_station() && s_custom.url[0] != '\0' &&
+            slot < RADIO_MAX_FAVORITES && nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs) == ESP_OK) {
+        snprintf(url_key, sizeof(url_key), "u%d", slot);
+        snprintf(name_key, sizeof(name_key), "n%d", slot);
+        ok = nvs_set_str(nvs, url_key, s_custom.url) == ESP_OK && nvs_set_str(nvs, name_key, s_custom.name) == ESP_OK;
+        if (ok) {
+            bool playing_it = s_station == station;
+            s_custom.url[0] = '\0';
+            s_favorites |= 1U << slot;
+            for (int n = 0; playing_it && n < radio_favorite_count(); n++) {
+                if (favorite_slot(n) == slot) {
+                    s_station = BUILTIN_STATIONS + n;
+                }
+            }
+            s_list_version++;
+            save_choice(nvs);
+        } else {
+            nvs_erase_key(nvs, url_key);
+        }
+        nvs_close(nvs);
+    }
+    xSemaphoreGive(s_lock);
+    return ok;
+}
+
+bool radio_favorite_remove(int station, uint32_t list_version)
+{
+    nvs_handle_t nvs;
+    char key[8];
+    bool ok = false;
+
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (list_version == s_list_version && station >= BUILTIN_STATIONS && station < custom_station() &&
+            nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs) == ESP_OK) {
+        int slot = favorite_slot(station - BUILTIN_STATIONS);
+        if (s_station == station) {
+            /* it goes on playing, as if it had just been searched for */
+            favorite_get(slot, 'u', s_custom.url, sizeof(s_custom.url));
+            favorite_get(slot, 'n', s_custom.name, sizeof(s_custom.name));
+        }
+        snprintf(key, sizeof(key), "u%d", slot);
+        ok = nvs_erase_key(nvs, key) == ESP_OK;
+        key[0] = 'n';
+        nvs_erase_key(nvs, key);
+        s_favorites &= ~(1U << slot);
+        if (s_station == station) {
+            s_station = custom_station();
+        } else if (s_station > station) {
+            s_station--;
+        }
+        s_list_version++;
+        save_choice(nvs);
+        nvs_close(nvs);
+    }
+    xSemaphoreGive(s_lock);
+    return ok;
 }
 
 static void button_poll(TimerHandle_t tmr)
@@ -275,31 +438,33 @@ static void load_station(void)
         }
         free(custom);
         nvs_get_u8(nvs, NVS_KEY, &saved);
+        for (int slot = 0; slot < RADIO_MAX_FAVORITES; slot++) {
+            char url_key[8];
+            char name_key[8];
+            size_t len;
+            snprintf(url_key, sizeof(url_key), "u%d", slot);
+            snprintf(name_key, sizeof(name_key), "n%d", slot);
+            if (nvs_get_str(nvs, url_key, NULL, &len) == ESP_OK && nvs_get_str(nvs, name_key, NULL, &len) == ESP_OK) {
+                s_favorites |= 1U << slot;
+            }
+        }
         nvs_close(nvs);
     }
+    s_list_version = esp_random() & 0xffff;    /* so that a page open since before a restart notices it */
     s_station = saved < radio_station_count() ? saved : 0;
 }
 
-/* only values that changed are written to the flash */
-static void save_station(int station, const custom_station_t *playing)
+/* remember the station once it is known to work */
+static void save_station(uint32_t change)
 {
-    static custom_station_t s_saved;
     nvs_handle_t nvs;
-    uint8_t saved = 0;
 
-    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs) != ESP_OK) {
-        return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_change == change && nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs) == ESP_OK) {
+        save_choice(nvs);
+        nvs_close(nvs);
     }
-    if (nvs_get_u8(nvs, NVS_KEY, &saved) != ESP_OK || saved != station) {
-        nvs_set_u8(nvs, NVS_KEY, station);
-    }
-    if (station == BUILTIN_STATIONS && strcmp(s_saved.url, playing->url) != 0) {
-        s_saved = *playing;
-        nvs_set_str(nvs, NVS_KEY_URL, playing->url);
-        nvs_set_str(nvs, NVS_KEY_NAME, playing->name);
-    }
-    nvs_commit(nvs);
-    nvs_close(nvs);
+    xSemaphoreGive(s_lock);
 }
 
 static bool unsupported(TickType_t opened)
@@ -378,19 +543,14 @@ static int open_stream(esp_http_client_handle_t http)
     return 302;
 }
 
-static void play_station(int station, uint32_t change)
+static void play_station(uint32_t change)
 {
-    static custom_station_t s_playing_custom;
-    const char *url;
+    static char url[RADIO_URL_BYTES];
 
-    if (station < BUILTIN_STATIONS) {
-        url = s_stations[station].url;
-    } else {
-        xSemaphoreTake(s_lock, portMAX_DELAY);
-        s_playing_custom = s_custom;
-        xSemaphoreGive(s_lock);
-        url = s_playing_custom.url;
-    }
+    /* the number of the station may change while it plays, so it is always read again */
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    get_url(s_station, url);
+    xSemaphoreGive(s_lock);
 
     const esp_http_client_config_t cfg = {
         .url = url,
@@ -413,7 +573,7 @@ static void play_station(int station, uint32_t change)
         s_unsupported = 0;
         s_decoded = false;
         s_open_change = change;
-        save_station(station, &s_playing_custom);
+        save_station(change);
         receive(http, change);
     } else if (is_redirect(status)) {
         s_error = "Esta rádio exige https, que a placa não suporta";
@@ -427,7 +587,6 @@ static void play_station(int station, uint32_t change)
 static void radio_task(void *arg)
 {
     uint32_t change = s_change;
-    int station = s_station;
 
     for (;;) {
         /* connect only when the speaker is playing: Wi-Fi traffic slows down the Bluetooth connection */
@@ -441,9 +600,8 @@ static void radio_task(void *arg)
                 vTaskDelay(pdMS_TO_TICKS(20));
             }
             change = s_change;
-            station = s_station;
         }
-        play_station(station, change);
+        play_station(change);
         int retry_ms = s_error[0] != '\0' ? RETRY_FAILED_MS : RETRY_MS;
         for (int waited = 0; waited < retry_ms && s_change == change; waited += 100) {
             vTaskDelay(pdMS_TO_TICKS(100));

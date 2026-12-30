@@ -25,7 +25,8 @@ h2{margin:2rem 0 0;font-size:1rem}
 #msg:empty,ul:empty{display:none}
 li button{overflow-wrap:anywhere}
 ul{list-style:none;margin:.5rem 0 0;padding:0;border-top:1px solid var(--line)}
-li{border-bottom:1px solid var(--line)}
+li{display:flex;border-bottom:1px solid var(--line)}
+li .side{width:auto;flex:none;color:var(--dim);font-size:.95rem;text-decoration:underline}
 button{width:100%;min-height:3.4rem;padding:.6rem .75rem;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 button small{display:block;color:var(--dim)}
 button[aria-pressed=true]{background:var(--on);color:var(--onfg);font-weight:600}
@@ -51,7 +52,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 const $=id=>document.getElementById(id)
 const STATES=['A caixa Bluetooth não está conectada','Conectando à rádio…','Tocando agora','Não foi possível tocar']
 const CATALOG=['http://de1.api.radio-browser.info','http://fi1.api.radio-browser.info','http://all.api.radio-browser.info']
-let names=[],busy=false
+let list=-1,busy=false
 const split=n=>{const m=n.match(/^(.*?)\s*\((.*)\)$/);return m&&m[1]?[m[1],m[2]]:[n,'']}
 async function call(url,opt){
   const r=await fetch(url,{...opt,signal:AbortSignal.timeout(8000)})
@@ -70,7 +71,7 @@ function item(title,detail,onclick){
 function show(s){
   $('state').textContent=s.error?s.error:STATES[s.state]
   $('name').textContent=split(s.name)[0]
-  document.querySelectorAll('#list button').forEach((b,i)=>b.setAttribute('aria-pressed',i===s.station))
+  document.querySelectorAll('#list [data-n]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===s.station))
 }
 const lost=()=>{$('state').textContent='Sem resposta da placa. Tentando de novo…'}
 async function change(station,name,send){
@@ -79,16 +80,44 @@ async function change(station,name,send){
   try{await send()}catch{lost()}
   busy=false
 }
-async function load(){
-  names=(await(await call('/stations')).text()).trim().split('\n')
-  $('list').replaceChildren(...names.map((n,i)=>item(...split(n),()=>change(i,n,()=>post('/select?station='+i)))))
+function side(label,name,onclick){
+  const b=document.createElement('button')
+  b.className='side'
+  b.textContent=label
+  b.setAttribute('aria-label',label+' '+name)
+  b.onclick=onclick
+  return b
 }
-async function refresh(){
+async function edit(path,n){
+  busy=true
+  try{await post(path+'?station='+n+'&list='+list)}
+  catch{alert('A lista não foi alterada. Ela guarda até 10 favoritas; se ainda há espaço, tente de novo.')}
+  busy=false
+  await update()
+}
+/* the searched station and the favorites come first, then the ones that come with the board */
+async function load(s){
+  const names=(await(await call('/stations')).text()).trim().split('\n')
+  const rows=names.map((name,n)=>{
+    const [title,detail]=split(name)
+    const li=item(title,detail,()=>change(n,name,()=>post('/select?station='+n)))
+    li.firstChild.dataset.n=n
+    if(n>=s.builtin+s.favorites)li.append(side('Guardar',title,()=>edit('/favorite',n)))
+    else if(n>=s.builtin)li.append(side('Remover',title,()=>confirm('Remover '+title+' das favoritas?')&&edit('/unfavorite',n)))
+    return li
+  })
+  $('list').replaceChildren(...rows.slice(s.builtin),...rows.slice(0,s.builtin))
+  list=s.list
+}
+async function update(){
   if(!document.hidden&&!busy)try{
     const s=await(await call('/status')).json()
-    if(names[s.station]!==s.name)await load()
+    if(s.list!==list)await load(s)
     if(!busy)show(s)
   }catch{if(!busy)lost()}
+}
+async function refresh(){
+  await update()
   setTimeout(refresh,3000)
 }
 async function catalog(path){
