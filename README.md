@@ -10,7 +10,7 @@ Baseado no exemplo `a2dp_source` da Espressif.
 
 ## O que é preciso
 
-- Placa com o **ESP32 original** (WROOM-32, WROVER, PICO-D4), com 4 MB de flash ou mais. ESP32-S2, S3, C3, C6 e H2 não servem, porque não têm Bluetooth Clássico.
+- Placa com o **ESP32 original** (WROOM-32, WROVER, PICO-D4), com 4 MB de flash ou mais. ESP32-S2, S3, C3, C6 e H2 não servem, porque não têm Bluetooth Clássico. Veja [Placas](#placas).
 - Rede Wi-Fi de **2,4 GHz**.
 - ESP-IDF 6.1.
 
@@ -86,6 +86,68 @@ A cada 10 s, o monitor serial mostra o estado: `underruns` são os cortes, e `sk
 - Não há senha: qualquer aparelho da rede pode trocar a rádio.
 - Testado só em ESP32. A configuração para ESP32-S31 vem do exemplo original e não foi testada aqui.
 
+## Placas
+
+> Levantamento de 30 de dezembro de 2026, nas páginas dos fabricantes e das lojas. Este projeto só foi testado numa WROOM-32 comum. Confira preço e estoque antes de comprar.
+
+O que decide é o **Bluetooth Clássico**, sem o qual não há som na caixa. Na linha da Espressif, só o **ESP32 original** e o novo **ESP32-S31** têm. As placas com S3, C3, C5 ou C6 não servem, mesmo com PSRAM.
+
+- **Este projeto (rádio em `http://`):** qualquer placa abaixo com o ESP32 original serve, com ou sem PSRAM.
+- **Próximo projeto (Spotify, `https://`, AAC e pausa de alguns minutos):** exige pelo menos **4 MB de PSRAM**. O programa atual ainda não usa a PSRAM.
+
+### Recomendação
+
+1. **ESP32-DevKitC-VE**, da Espressif: serve para os dois projetos, com o chip mais conhecido e compatível com o que já existe para Spotify.
+2. **ESP32-S31-Function-CoreBoard-1**, da Espressif: mais memória e porta de rede, para quem aceita ser dos primeiros a usar.
+3. **M5Stack Core2 v1.3**: já vem com caixa, tela, bateria e alto-falante.
+
+### Espressif
+
+| Placa | Chip | Flash / PSRAM | Este projeto | Com PSRAM | Observação |
+|---|---|---|---|---|---|
+| [ESP32-DevKitC-32E](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html) | ESP32 | 4 MB / não tem | sim | não | equivale à placa testada |
+| [**ESP32-DevKitC-VE**](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html) | ESP32 (WROVER-E) | 8 MB / 8 MB | sim | **sim** | a versão VIE usa antena externa |
+| [ESP32-Ethernet-Kit-VE](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-ethernet-kit/user_guide.html) | ESP32 (WROVER-E) | 4 MB / 8 MB | sim | sim | porta de rede; flash apertada para o Spotify |
+| [**ESP32-S31-Function-CoreBoard-1**](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s31/esp32-s31-function-coreboard-1/user_guide.html) | ESP32-S31 | 16 MB / 16 MB | compila, não testado | **sim** | porta de rede; [US$ 22,89 no lançamento](https://www.xda-developers.com/you-can-now-buy-the-esp32-s31-development-board-and-its-at-a-nice-price-point/) |
+| [ESP32-S31-Korvo-1](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s31/esp32-s31-korvo-1/user_guide.html) | ESP32-S31 | 16 MB / 16 MB | compila, não testado | sim | tela, microfones, saída para alto-falante e microSD |
+
+### M5Stack
+
+| Placa | Chip | Flash / PSRAM | Este projeto | Com PSRAM | Observação |
+|---|---|---|---|---|---|
+| [**Core2 v1.3**](https://docs.m5stack.com/en/core/Core2_v1.3) | ESP32 | 16 MB / 8 MB | sim | **sim** | tela de toque; [US$ 42,90](https://shop.m5stack.com/products/m5stack-core2-esp32-iot-development-kit-v1-3). A v1.1 saiu de linha |
+| [Fire v2.7](https://docs.m5stack.com/en/core/Fire_v2.7) | ESP32 | 16 MB / 8 MB | sim | sim | tela e três botões; [US$ 49,90](https://shop.m5stack.com/products/m5stack-fire-iot-development-kit-psram-v2-7) |
+| [Tough](https://docs.m5stack.com/en/core/Tough) | ESP32 | 16 MB / 8 MB | sim | sim | caixa reforçada, tela de toque; US$ 49,90 |
+| [StickC Plus2](https://docs.m5stack.com/en/core/StickC-Plus2) | ESP32-PICO-V3-02 | 8 MB / 2 MB | sim | não: PSRAM pequena | saiu de linha |
+| [Basic v2.7](https://docs.m5stack.com/en/core/Basic_v2.7) | ESP32 | 16 MB / não tem | sim | não | tela e três botões |
+| [Atom Lite](https://docs.m5stack.com/en/core/Atom-Lite) | ESP32-PICO-D4 | 4 MB / não tem | sim | não | minúscula, a menor opção para este projeto |
+
+Não servem: CoreS3, StickS3, AtomS3 e Stamp-S3, todas com o ESP32-S3. Não encontrei placa da M5Stack com o ESP32-S31.
+
+### Seeed Studio
+
+| Placa | Chip | Flash / PSRAM | Este projeto | Com PSRAM | Observação |
+|---|---|---|---|---|---|
+| [XIAO ESP32-S31 Sense](https://github.com/Seeed-Studio/platform-seeedboards/pull/108) | ESP32-S31 | 32 MB / 32 MB | deve servir | deve servir | **ainda não lançada**; dados do código publicado pela Seeed |
+| [Louder-ESP32](https://www.seeedstudio.com/Louder-ESP32-p-6401.html) | ESP32 (WROVER) | 16 MB / 8 MB | sim | sim | tem amplificador para caixas com fio; US$ 24, sem estoque |
+
+Não servem: XIAO ESP32-C3, C6 e S3, que só têm Bluetooth LE. Hoje a Seeed não tem uma boa opção em estoque entre as que encontrei.
+
+### Outras marcas
+
+- **Com porta de rede e WROVER:** [Olimex ESP32-POE-WROVER](https://olimex.com/Products/IoT/ESP32/ESP32-POE) e [LilyGO T-Internet-POE](https://www.cnx-software.com/2020/06/10/ttgo-t-internet-poe-board-provides-ethernet-poe-wifi-bluetooth/) (confira se a versão tem PSRAM). Com o áudio pelo cabo, o rádio da placa fica só para o Bluetooth, mas o programa atual ainda não usa a rede com fio.
+- **ESP32-S31 pequena e barata:** [Waveshare ESP32-S31-Zero](https://www.waveshare.com/esp32-s31-zero.htm), com 16 ou 32 MB de PSRAM, de US$ 8,99 a 12,99.
+
+### Antes de comprar
+
+- **WROVER, não WROOM:** placas parecidas vêm com WROOM, sem PSRAM.
+- **Flash:** 4 MB bastam para este projeto; para o Spotify, prefira 8 ou 16 MB.
+- **PSRAM no ESP32 original:** ele só acessa 4 MB diretamente, mesmo em módulos de 8 MB.
+- **Botão:** o BOOT fica em outro pino em algumas placas, e algumas não o têm. Ajuste o pino no `menuconfig` ou use só a página.
+- **ESP32-S31:** no ESP-IDF 6.1 ele ainda é experimental (`--preview`). Este projeto compilou para ele, mas nunca rodou numa placa dessas. Também não achei confirmação de que o cspot, usado para o Spotify, funcione nele.
+
+Para compilar para o S31, rode `idf.py --preview set-target esp32s31`, que **apaga as suas configurações do `menuconfig`**. Depois, no `menuconfig`, escolha 16 MB de flash e a tabela de partições personalizada (`partitions.csv`).
+
 ## Outras plataformas
 
 > Levantamento de dezembro de 2026, para a placa atual (WROOM-32, sem PSRAM).
@@ -112,22 +174,7 @@ O objetivo é a placa tocar músicas do Spotify direto da internet:
 
 O [squeezelite-esp32](https://github.com/sle118/squeezelite-esp32) é um firmware pronto com Spotify (via cspot) e saída para caixa Bluetooth. Exige 4 MB de flash e 4 MB de PSRAM, e serve de referência ou alternativa.
 
-### Escolha da placa
-
-Recomendada: **ESP32-WROVER-E, de preferência com porta de rede**. Com o áudio chegando pelo cabo, o rádio fica só para o Bluetooth, e a PSRAM permite um buffer muito maior.
-
-| Placa | Prós | Contras |
-|---|---|---|
-| WROVER-E com rede ([Olimex ESP32-POE-WROVER](https://olimex.com/Products/IoT/ESP32/ESP32-POE), [LilyGO T-Internet-POE](https://www.cnx-software.com/2020/06/10/ttgo-t-internet-poe-board-provides-ethernet-poe-wifi-bluetooth/)) | a mais estável para caixa Bluetooth | mais cara; precisa de cabo |
-| WROVER-E comum (DevKit) | simples e barata | Wi-Fi e Bluetooth dividem o rádio |
-| [ESP32-S31](https://www.cnx-software.com/2026/05/22/esp32-s31-development-boards-iot-smart-audio-and-hmi-applications/) | mais nova e potente, com Bluetooth Clássico e Wi-Fi 6 | sem confirmação de que o cspot rode nela |
-| ESP32-S3 com PSRAM | rápida e fácil de achar | sem Bluetooth Clássico: só toca com DAC e caixa com fio |
-
-Ao comprar, confira:
-
-- se o anúncio diz **WROVER** e PSRAM, porque placas parecidas vêm com WROOM, sem PSRAM;
-- a flash: 4 MB é o mínimo e fica apertado com Spotify e rádio juntos; prefira 8 ou 16 MB;
-- a PSRAM: o ESP32 original só acessa 4 MB diretamente, mesmo em módulos de 8 MB.
+As placas indicadas estão em [Placas](#placas).
 
 Detalhes de arquitetura e das escolhas de configuração estão no [CLAUDE.md](CLAUDE.md).
 

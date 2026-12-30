@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-ESP-IDF project (Bluedroid, Classic Bluetooth) in which the ESP32 acts as an A2DP **source** and plays audio received over Wi-Fi on a Bluetooth speaker. The audio comes from MP3 web radios, controlled from a phone through a web page. It connects to the speaker by configured MAC or, if that is empty, by name. Derived from Espressif's `a2dp_source` example. Developed and tested on ESP32 with ESP-IDF 6.1.0; the ESP32-S31 defaults come from the example and are untested here.
+ESP-IDF project (Bluedroid, Classic Bluetooth) in which the ESP32 acts as an A2DP **source** and plays audio received over Wi-Fi on a Bluetooth speaker. The audio comes from MP3 web radios, controlled from a phone through a web page. It connects to the speaker by configured MAC or, if that is empty, by name. Derived from Espressif's `a2dp_source` example. Developed and tested on ESP32 with ESP-IDF 6.1.0; the ESP32-S31 (preview target) builds only with `CONFIG_PARTITION_TABLE_CUSTOM=y` and 16 MB of flash instead of the partition table in `sdkconfig.defaults.esp32s31`, and has never run on a board.
 
 ## Commands
 
