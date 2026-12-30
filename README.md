@@ -193,6 +193,6 @@ Copyright (c) 2026 felipe. Este projeto usa a [licença MIT](LICENSE): pode ser 
 
 Partes de terceiros mantêm as próprias licenças:
 
-- `main/main.c`, `main/bt_app_core.c` e `main/bt_app_core.h` derivam do exemplo `a2dp_source` da Espressif, publicado como Unlicense ou CC0-1.0.
+- Os arquivos em C de `components/bt_speaker` derivam do exemplo `a2dp_source` da Espressif, publicado como Unlicense ou CC0-1.0.
 - O decodificador de MP3 Helix, da RealNetworks, não está neste repositório: é baixado na compilação, sob a RPSL 1.0 ou a RCSL 1.0. Quem distribuir o firmware já compilado precisa cumprir também essa licença.
 - O ESP-IDF usa a Apache 2.0 e inclui bibliotecas de Wi-Fi e Bluetooth fornecidas só em binário.

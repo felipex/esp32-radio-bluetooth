@@ -8,8 +8,8 @@
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "bt_events.h"
+#include "bt_speaker.h"
 #include "radio.h"
-#include "speaker.h"
 #include "web.h"
 
 #define TAG               "WEB"
@@ -54,7 +54,7 @@ static esp_err_t send_status(httpd_req_t *req)
     radio_station_name(station, name);
     int elapsed = radio_title(title);
     snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"muted\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"title\":\"%s\",\"elapsed\":%d,\"error\":\"%s\"}",
-             station, radio_state(), radio_muted(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), speaker_volume(), name, title, elapsed, radio_error());
+             station, radio_state(), radio_muted(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), bt_speaker_volume(), name, title, elapsed, radio_error());
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
@@ -126,7 +126,7 @@ static esp_err_t post_volume(httpd_req_t *req)
 {
     long percent;
 
-    if (from_our_page(req) && query_number(req, "percent", &percent) && speaker_set_volume(percent)) {
+    if (from_our_page(req) && query_number(req, "percent", &percent) && bt_speaker_set_volume(percent)) {
         radio_mute(false);
         return httpd_resp_send(req, NULL, 0);
     }
