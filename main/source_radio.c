@@ -17,6 +17,7 @@
 #include "freertos/task.h"
 #include "freertos/timers.h"
 #include "driver/gpio.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -69,6 +70,11 @@ static uint32_t s_metaint;
 static custom_station_t s_custom;           /* chosen by address; none if the url is empty */
 static const char *volatile s_error = "";
 static const char NO_ANSWER[] = "A rádio não respondeu";
+
+/* Muted if equal to MUTED. Kept when the board restarts by itself to recover the Bluetooth connection, so that the
+ * sound does not come back unexpectedly. */
+#define MUTED                (0x4d554445)
+static RTC_NOINIT_ATTR volatile uint32_t s_mute;
 
 static StreamBufferHandle_t s_buffer;
 static volatile int s_station;              /* the chosen one */
@@ -143,6 +149,9 @@ void audio_source_read(uint8_t *data, int32_t len)
     static size_t s_pcm_pos = 0;     /* bytes */
     static size_t s_pcm_len = 0;
 
+    uint8_t *start = data;
+    int32_t total = len;
+
     s_last_read = xTaskGetTickCount();
     s_has_read = true;
     while (len > 0) {
@@ -162,6 +171,9 @@ void audio_source_read(uint8_t *data, int32_t len)
         s_pcm_pos += n;
         data += n;
         len -= n;
+    }
+    if (radio_muted()) {
+        memset(start, 0, total);
     }
     s_stack_left = uxTaskGetStackHighWaterMark(NULL);
 }
@@ -309,7 +321,18 @@ static void change_to(int station)
     s_last_change = xTaskGetTickCount();
     s_error = "";
     s_station = station;
+    s_mute = 0;
     s_change++;
+}
+
+void radio_mute(bool mute)
+{
+    s_mute = mute ? MUTED : 0;
+}
+
+bool radio_muted(void)
+{
+    return s_mute == MUTED;
 }
 
 bool radio_select(int station)
@@ -678,6 +701,9 @@ void audio_source_start(void)
 {
     s_lock = xSemaphoreCreateMutex();
     load_station();
+    if (esp_reset_reason() == ESP_RST_POWERON) {
+        s_mute = 0;
+    }
     /* the buffer is created last: audio_source_read() plays silence until it exists */
     if (s_lock == NULL || !mp3_stream_init() || (s_buffer = xStreamBufferCreate(BUFFER_BYTES, 1)) == NULL) {
         ESP_LOGE(TAG, "out of memory");

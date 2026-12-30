@@ -53,6 +53,8 @@ A página mostra o **nome da música**, nas rádios que o enviam (a maioria), e 
 
 A página também ajusta o **volume da caixa** e acompanha os botões dela. O controle só aparece com a caixa conectada, e se ela aceitar esse comando.
 
+O botão **Mudo** tira só o som, e a rádio continua. Mexer no volume pela página ou escolher outra rádio traz o som de volta.
+
 ### Buscar outras rádios
 
 A página também busca rádios do mundo todo, por nome ou estilo, no [Radio Browser](https://www.radio-browser.info), um catálogo comunitário e gratuito. Dá para limitar a busca ao Brasil.

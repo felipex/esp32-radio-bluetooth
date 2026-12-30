@@ -47,14 +47,14 @@ static esp_err_t send_status(httpd_req_t *req)
 {
     char name[RADIO_NAME_BYTES];
     char title[RADIO_TITLE_BYTES];
-    char json[RADIO_NAME_BYTES + RADIO_TITLE_BYTES + 270];
+    char json[RADIO_NAME_BYTES + RADIO_TITLE_BYTES + 285];
     wait_for_memory();
     int station = radio_station();
 
     radio_station_name(station, name);
     int elapsed = radio_title(title);
-    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"title\":\"%s\",\"elapsed\":%d,\"error\":\"%s\"}",
-             station, radio_state(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), speaker_volume(), name, title, elapsed, radio_error());
+    snprintf(json, sizeof(json), "{\"station\":%d,\"state\":%d,\"muted\":%d,\"list\":%"PRIu32",\"builtin\":%d,\"favorites\":%d,\"volume\":%d,\"name\":\"%s\",\"title\":\"%s\",\"elapsed\":%d,\"error\":\"%s\"}",
+             station, radio_state(), radio_muted(), radio_list_version(), radio_builtin_count(), radio_favorite_count(), speaker_volume(), name, title, elapsed, radio_error());
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
@@ -111,11 +111,23 @@ static esp_err_t post_select(httpd_req_t *req)
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid station");
 }
 
+static esp_err_t post_mute(httpd_req_t *req)
+{
+    long on;
+
+    if (from_our_page(req) && query_number(req, "on", &on) && (on == 0 || on == 1)) {
+        radio_mute(on);
+        return send_status(req);
+    }
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on must be 0 or 1");
+}
+
 static esp_err_t post_volume(httpd_req_t *req)
 {
     long percent;
 
     if (from_our_page(req) && query_number(req, "percent", &percent) && speaker_set_volume(percent)) {
+        radio_mute(false);
         return httpd_resp_send(req, NULL, 0);
     }
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid volume or no speaker");
@@ -185,6 +197,7 @@ void web_start(void)
         {.uri = "/url",      .method = HTTP_GET,  .handler = get_url},
         {.uri = "/log",      .method = HTTP_GET,  .handler = get_log},
         {.uri = "/select",   .method = HTTP_POST, .handler = post_select},
+        {.uri = "/mute",     .method = HTTP_POST, .handler = post_mute},
         {.uri = "/volume",   .method = HTTP_POST, .handler = post_volume},
         {.uri = "/play",     .method = HTTP_POST, .handler = post_play},
         {.uri = "/favorite", .method = HTTP_POST, .handler = post_favorite, .user_ctx = radio_favorite_add},

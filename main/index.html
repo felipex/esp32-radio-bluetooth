@@ -31,6 +31,7 @@ option{color:#23201b;background:#fff}
 input{flex:1 1 100%;min-width:0}
 select{flex:1}
 form button{width:auto;min-height:3rem;padding:0 1.25rem;border-radius:4px;background:var(--fg);color:var(--bg);font-weight:600}
+#mute{width:auto;min-height:3rem;padding:0 1.25rem;border:1px solid var(--dim);border-radius:4px;font-weight:600}
 h2{margin:2rem 0 0;font-size:1rem}
 #msg{margin:.75rem 0 0;color:var(--dim)}
 #msg:empty,ul:empty{display:none}
@@ -49,7 +50,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 <main>
 <header aria-live="polite"><p id="state">Carregando…</p><h1 id="name"></h1><p id="title"></p></header>
 <div id="time" hidden><progress id="bar" aria-label="Tempo da música"></progress><span id="clock"></span></div>
-<label id="volume" hidden>Volume <input id="level" type="range" min="0" max="100"><output id="percent"></output></label>
+<div id="volume" hidden><button id="mute" aria-pressed="false">Mudo</button><input id="level" type="range" min="0" max="100" aria-label="Volume"><output id="percent"></output></div>
 <h2>Minhas rádios</h2>
 <ul id="list"></ul>
 <h2 id="find">Buscar outra rádio</h2>
@@ -65,7 +66,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 const $=id=>document.getElementById(id)
 const STATES=['A caixa Bluetooth não está conectada','Conectando à rádio…','Tocando agora','Não foi possível tocar']
 const CATALOG=['http://de1.api.radio-browser.info','http://fi1.api.radio-browser.info','http://all.api.radio-browser.info']
-let list=-1,busy=false,wanted=null,sending=false,touched=0
+let list=-1,busy=false,wanted=null,sending=false,touched=0,muted=false
 const split=n=>{const m=n.match(/^(.*?)\s*\((.*)\)$/);return m&&m[1]?[m[1],m[2]]:[n,'']}
 async function call(url,opt){
   const r=await fetch(url,{...opt,signal:AbortSignal.timeout(8000)})
@@ -82,12 +83,13 @@ function item(title,detail,onclick){
   return li
 }
 function show(s){
-  $('state').textContent=s.error?s.error:STATES[s.state]
+  $('state').textContent=s.error?s.error:s.state===2&&s.muted?'Tocando sem som':STATES[s.state]
   $('name').textContent=split(s.name)[0]
   /* some stations send only their own name */
   $('title').textContent=s.title&&s.title!==split(s.name)[0]?s.title:''
   song(s)
   if('volume' in s)showVolume(s.volume)
+  setMute(!!s.muted)
   document.querySelectorAll('#list [data-n]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===s.station))
 }
 /* Stations send only the title of the song. The start comes from the board, if it saw the title change, or from
@@ -140,8 +142,11 @@ function tick(){
   $('clock').textContent=past<0?'Duração '+clock(length):length?clock(Math.min(past,length))+' / '+clock(length):clock(past)
 }
 setInterval(tick,1000)
+const setMute=on=>$('mute').setAttribute('aria-pressed',muted=on)
 function showVolume(v){
-  $('volume').hidden=v<0
+  $('volume').hidden=false
+  /* not every speaker lets the board set the volume */
+  $('level').hidden=$('percent').hidden=v<0
   /* the speaker rounds the volume: do not move the slider under the finger */
   if(v<0||Date.now()-touched<2000)return
   $('level').value=v
@@ -160,9 +165,15 @@ async function sendVolume(){
 }
 $('level').oninput=()=>{
   touched=Date.now()
+  setMute(false)
   wanted=$('level').value
   $('percent').textContent=wanted+'%'
   sendVolume()
+}
+$('mute').onclick=async()=>{
+  busy=true
+  try{show(await(await post('/mute?on='+(muted?0:1))).json())}catch{lost()}
+  busy=false
 }
 const lost=()=>{$('state').textContent='Sem resposta da placa. Tentando de novo…'}
 async function change(station,name,send){

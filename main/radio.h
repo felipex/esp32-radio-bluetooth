@@ -39,6 +39,10 @@ void radio_url(char url[RADIO_URL_BYTES]);
 /* why the current station does not play, for the user; empty if there is no error */
 const char *radio_error(void);
 
+/* The station goes on without sound. Choosing another one brings the sound back. */
+void radio_mute(bool mute);
+bool radio_muted(void);
+
 /* returns false if there is no such station */
 bool radio_select(int station);
 
